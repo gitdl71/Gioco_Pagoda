@@ -630,9 +630,13 @@ function pgrid(w,h,fn){ const g=Array.from({length:h},()=>Array(w).fill('.'));
 // ---------- IL PICKUP DI RAMBO (84 x 31) ----------
 // Dalla foto: fuoristrada grigio argento con la calandra cromata, gomme tassellate grosse e cerchi neri.
 // Il cassone è vuoto: lo staff viene disegnato dietro la sponda, la testa di Rambo dietro al finestrino.
-const pickupMap = {S:C64[15],s:C64[12],W:C64[1],K:C64[0],G:C64[11],Y:C64[7],M:C64[11],m:C64[12]};
-const PICKUP = pgrid(84,31,(R,C)=>{
+const pickupMap = {S:C64[15],s:C64[12],W:C64[1],K:C64[0],G:C64[11],Y:C64[7],M:C64[11],m:C64[12],P:C64[10]};
+const PICKUP = pgrid(84,31,(R,C,g)=>{
   R(0,12,48,11,'S'); R(0,12,48,1,'W'); R(0,21,48,2,'s'); R(0,12,1,11,'K'); R(2,15,1,5,'s');   // cassone e sponda
+  // adesivo PAGODA sulla fiancata del cassone: la scritta del logo, rosa come quello sullo Scarabeo
+  // (lettere 3x5 tra la ruota posteriore e la cabina, così la ruota non copre niente)
+  const F={P:['##.','#.#','##.','#..','#..'],A:['.#.','#.#','###','#.#','#.#'],G:['###','#..','#.#','#.#','###'],O:['###','#.#','#.#','#.#','###'],D:['##.','#.#','#.#','#.#','##.']};
+  [...'PAGODA'].forEach((ch,i)=>F[ch].forEach((r,y)=>[...r].forEach((v,x)=>{ if(v==='#') g[15+y][23+i*4+x]='P'; })));
   R(48,2,22,21,'S'); R(50,1,18,1,'K'); R(48,2,1,21,'K'); R(49,2,20,1,'W');                       // cabina
   R(52,4,15,8,'G'); R(52,4,15,1,'K'); R(66,4,1,8,'K');                                            // finestrino
   R(51,13,1,9,'s'); R(64,14,3,1,'K');                                                             // porta e maniglia
@@ -1272,8 +1276,6 @@ function drawTitle(){
   tx('SINISTRA/DESTRA', W/2, 286, COL[14], 'center');
   tx('SPAZIO = JOLLY', W/2, 296, COL[14], 'center');
   tx('RECORD '+pad(record,6), W/2, 308, COL[7], 'center');
-  box(4,H-43,94,14,COL[4]); tx("VINCERO'", 51, H-40, COL[1], 'center');   // per provare il jingle del Maestro
-  box(102,H-43,94,14,COL[4]); tx('POESIA', 149, H-40, COL[1], 'center');      // per provare la poesia finale
   [['LIV 2',2],['LIV 3',51],['LIV 4',100]].forEach(([s,x])=>{ box(x,H-24,47,16,COL[14]); tx(s, x+24, H-20, COL[1], 'center'); });   // scorciatoie per le prove
   box(149,H-24,49,16,MODE16?COL[7]:COL[14]); tx('16BIT', 174, H-20, MODE16?COL[0]:COL[1], 'center');   // grafica 16 bit acceso/spento   // grafica 16 bit acceso/spento
 }
@@ -1481,6 +1483,32 @@ const STADIO = (()=>{
   return rowsOf(g);
 })();
 const STM = {K:COL[0],L:COL[1],Y:COL[7],W:COL[1],M:COL[12],r:COL[2],b:COL[14],c:COL[3],S:COL[15],G:COL[5]};
+// ---------- la Torre, in fondo al viale prima del belvedere (dalla foto d'epoca) ----------
+// Torre cilindrica di pietra: merli su una fascia sporgente di archetti, finestra alta ad arco acuto,
+// fascia di archetti a metà come un balconcino, finestrelle in basso; accanto la torretta quadrata merlata.
+// Niente scritte e niente suoni: chi la vede sa già tutto.
+const TORRE = (()=>{
+  const g=grid(42,86);
+  // torretta quadrata accanto (dietro, a destra)
+  rect(g,30,52,11,34,'S'); rect(g,39,52,2,34,'s'); for(let x=30;x<41;x+=3) rect(g,x,48,2,4,'S'); rect(g,30,52,11,1,'s'); rect(g,34,62,2,5,'K'); rect(g,34,74,2,5,'K');
+  // il corpo cilindrico: luce a sinistra, ombra a destra per dare la rotondità
+  rect(g,6,22,24,62,'S'); rect(g,6,22,3,62,'L'); rect(g,24,22,3,62,'s'); rect(g,27,22,3,62,'m');
+  // corsi di pietra
+  for(let y=25;y<82;y+=4){ rect(g,7,y,22,1,'s'); for(let x=8+((y/4)%2)*3;x<28;x+=6) g[y+2][x]='s'; }
+  // fascia sporgente con gli archetti e i merli in cima
+  rect(g,3,16,30,6,'S'); rect(g,3,16,30,1,'L'); for(let x=4;x<32;x+=3){ rect(g,x,19,2,2,'K'); g[21][x+1]='K'; }
+  rect(g,3,11,30,5,'S'); rect(g,30,11,3,11,'s'); for(let x=3;x<33;x+=5) rect(g,x,7,3,4,'S');
+  // finestra alta ad arco acuto
+  rect(g,15,38,6,13,'K'); rect(g,16,36,4,2,'K'); rect(g,17,34,2,2,'K'); rect(g,17,40,1,11,'s');
+  // fascia di archetti a metà, come un balconcino
+  rect(g,5,55,26,3,'S'); for(let x=6;x<30;x+=3) rect(g,x,58,2,2,'K');
+  // finestrelle in basso e la base
+  rect(g,11,64,2,6,'K'); rect(g,22,64,2,6,'K'); rect(g,16,72,3,5,'K');
+  rect(g,4,82,28,4,'m');
+  return rowsOf(g);
+})();
+const TOM = {S:COL[15], s:COL[12], L:COL[1], m:COL[11], K:COL[0]};
+
 
 // ---------- ostacoli ----------
 const BICI = norm([
@@ -1544,6 +1572,7 @@ function buildViale(){
   const free=(sd,zz)=>!zone.some(q=>(q.side===0||q.side===sd) && zz>q.a && zz<q.b);
   for(let zz=18; zz<L-20; zz+=8) for(const sd of [-1,1]){
     const zt=zz+(sd>0?4:0); if(Math.abs(zt-z('ponte'))<6) continue;
+    if(sd>0 && Math.abs(zt-L*.92)<26) continue;                     // niente pini davanti alla Torre
     const pino=zt>z('pini');
     out.push({z:zt, kind:'tree', side:sd, rows:pino?PINO:PLATANO, map:pino?PIM:PLM, f:4});
   }
@@ -1556,6 +1585,7 @@ function buildViale(){
   out.push({z:z('scuola'), kind:'bld', side:-1, rows:SCUOLA, map:SCM, f:4, off:1.5, name:['SCUOLA ELEMENTARE','PUCCINI']});
   out.push({z:z('mencarini'), kind:'bld', side:1, rows:MENCARINI, map:MEM, f:4, off:1.5, name:['ALIMENTARI','MENCARINI']});
   out.push({z:z('stadio'), kind:'bld', side:1, rows:STADIO, map:STM, f:4, off:1.5, name:['STADIO','FERRACCI']});
+  out.push({z:L*.92, kind:'bld', side:1, rows:TORRE, map:TOM, f:4, off:1.5});   // la Torre: senza cartello
   out.push({z:z('ponte'), kind:'ponte'});
   return out;
 }
@@ -2536,7 +2566,7 @@ function drawFinale(){
     ctx.fillStyle='rgba(0,0,0,.86)'; ctx.fillRect(0,0,W,H);
     TITOLI.forEach((s,i)=>{ const y=y0+i*14; if(y>LY && y<H-8) tx(s, W/2, y, s.startsWith('-')?COL[13]:(i===0?COL[7]:COL[1]), 'center'); });
     if(y0+TITOLI.length*14<H/2){ tx('PUNTI '+pad(score,6), W/2, H/2-20, COL[7], 'center'); tx(newRecord?'NUOVO RECORD!':'RECORD '+pad(record,6), W/2, H/2-6, COL[13], 'center');
-      if(Math.floor(now*2)%2) tx('E ORA... UNA POESIA', W/2, H/2+20, COL[1], 'center'); s4.fineTitoli=true; }
+      s4.fineTitoli=true; }   // poi parte la sorpresa finale, senza annunciarla
   }
 }
 
@@ -2726,7 +2756,6 @@ cv.addEventListener('pointerdown', e=>{
     if(l!==s2.lane){ s2.lane=l; sfx('move'); }
     return;
   }
-  if(st==='title' && y>H-44 && y<H-28){ audioInit(); if(x<100) sfx('vincero'); else startPoesia(); return; }   // tasti VINCERO' / POESIA
   if(st==='title' && y>H-28){ if(x>=149){ setMode16(!MODE16); sfx('bonus'); return; } reset(); if(x<50) startScena12(); else if(x<99) startLevel3(); else startLevel4(); return; }   // tasti LIV 2 / 3 / 4
   if(st==='play4'){ if(y<LY){ if(x>W-24) muted=!muted; return; } if(x<W/2) s4.brake=true; else salta4(); return; }
   if(st==='finale'){ if(s4.fineTitoli) startPoesia(); return; }
@@ -2767,9 +2796,7 @@ addEventListener('keydown', e=>{
   if(st==='finale'){ if(s4.fineTitoli && (k==='enter'||k===' ')) startPoesia(); return; }
   if(st==='scena12'){ if((k==='enter'||k===' ') && sc12.t>.6) fineScena12(); return; }
   if(st==='poesia'){ if(k==='enter'||k===' ') tocchiPoesia(); return; }
-  if(st==='title' && k==='p'){ startPoesia(); return; }   // P = prova la poesia
   if(k==='b'){ setMode16(!MODE16); return; }   // B = grafica 16 bit
-  if(st==='title' && k==='v'){ sfx('vincero'); return; }   // V = ascolta Vincero'
   if(st!=='play'){ if(k==='enter'||k===' ') advance(); return; }
   if(k==='arrowup'){ rob.lane=Math.max(0,rob.lane-1); sfx('move'); e.preventDefault(); }
   if(k==='arrowdown'){ rob.lane=Math.min(NL-1,rob.lane+1); sfx('move'); e.preventDefault(); }
