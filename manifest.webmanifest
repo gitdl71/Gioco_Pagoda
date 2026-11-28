@@ -1,0 +1,16 @@
+{
+  "name": "Pagoda - Torre del Lago",
+  "short_name": "Pagoda",
+  "description": "Il videogioco del bar Pagoda di Torre del Lago Puccini, in stile Commodore 64.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#7869C4",
+  "theme_color": "#40318D",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
