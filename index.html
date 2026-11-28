@@ -1275,7 +1275,8 @@ function drawTitle(){
   tx('PC: FRECCE SU/GIU', W/2, 276, COL[14], 'center');
   tx('SINISTRA/DESTRA', W/2, 286, COL[14], 'center');
   tx('SPAZIO = JOLLY', W/2, 296, COL[14], 'center');
-  tx('RECORD '+pad(record,6), W/2, 308, COL[7], 'center');
+  tx('RECORD '+pad(record,6), W/2, 300, COL[7], 'center');
+  if(Math.floor(now*2)%2) tx('> CLASSIFICA <', W/2, 314, COL[13], 'center');
   [['LIV 2',2],['LIV 3',51],['LIV 4',100]].forEach(([s,x])=>{ box(x,H-24,47,16,COL[14]); tx(s, x+24, H-20, COL[1], 'center'); });   // scorciatoie per le prove
   box(149,H-24,49,16,MODE16?COL[7]:COL[14]); tx('16BIT', 174, H-20, MODE16?COL[0]:COL[1], 'center');   // grafica 16 bit acceso/spento   // grafica 16 bit acceso/spento
 }
@@ -1326,6 +1327,8 @@ function drawEnd(){
 function draw(){
   ctx.imageSmoothingEnabled=false;
   if(st==='title') return drawTitle();
+  if(st==='classifica') return drawClassifica();
+  if(st==='nome') return drawNome();
   if(st==='intro') return drawIntro();
   if(st==='intro2') return drawIntro2();
   if(st==='play2') return draw2();
@@ -2647,7 +2650,7 @@ function drawPoesia(){
   ctx.restore();
 }
 function tocchiPoesia(){
-  if(po.fine){ if(po.fineT>1.5){ clearTimeout(poTimer); st='title'; } return; }
+  if(po.fine){ if(po.fineT>1.5){ fineCorsa(); } return; }
   po.t=PO_SALITA;                                                    // tocco: la poesia va subito al suo posto
 }
 
@@ -2730,9 +2733,114 @@ function drawScena12(){
   if(t>1 && Math.floor(now*2)%2) tx('TOCCA PER SALTARE', W/2, H-12, COL[15], 'center');
 }
 
+// ===================== CLASSIFICA DEL PAGODA =====================
+// Top 10 condivisa: i punteggi vanno in un foglio Google di Giovanni (vedi classifica/codice-google.gs).
+// Finché CLASSIFICA_URL è vuoto la classifica è solo su questo telefono.
+// Entrano solo le partite complete dal livello 1. Nome fino a 12 caratteri, ricordato sul telefono.
+const CLASSIFICA_URL = 'https://script.google.com/macros/s/AKfycbzrGTwm97kKWW22h9cnah9rOyAUCXISKlI2SWy5WKFFqNKxrbj_-RGyz9KzbzCGiVSI/exec';                                           // l'indirizzo della "app web" di Google, quando c'è
+const CL_MAX = 12;
+let fullRun=false, classifica=[], clStato='', clNuovo=-1, attractT=0, clDa='title', nomeIns=null;
+function clLocale(){ try{ return JSON.parse(localStorage.getItem('pagoda64_classifica')||'[]'); }catch(e){ return []; } }
+function clSalvaLocale(l){ try{ localStorage.setItem('pagoda64_classifica', JSON.stringify(l.slice(0,10))); }catch(e){} }
+function caricaClassifica(){
+  const loc=clLocale(); if(loc.length) classifica=loc;              // la copia salvata non cancella mai quella in memoria
+  if(!CLASSIFICA_URL) return;
+  clStato='carico';
+  fetch(CLASSIFICA_URL).then(r=>r.json()).then(l=>{ if(Array.isArray(l)){ classifica=l; clSalvaLocale(l); } clStato=''; }).catch(()=>{ clStato='offline'; });
+}
+function entraInClassifica(p){ return p>0 && (classifica.length<10 || p>classifica[classifica.length-1].punti); }
+function inviaPunteggio(nome, punti){
+  try{ localStorage.setItem('pagoda64_nome', nome); }catch(e){}
+  const l=classifica.concat([{nome, punti}]).sort((a,b)=>b.punti-a.punti).slice(0,10);
+  classifica=l; clSalvaLocale(l); clNuovo=l.findIndex(r=>r.nome===nome && r.punti===punti);
+  if(!CLASSIFICA_URL) return;
+  clStato='invio';
+  fetch(CLASSIFICA_URL, { method:'POST', body: JSON.stringify({nome, punti}) })   // testo semplice: niente blocchi CORS
+    .then(r=>r.json()).then(r=>{ if(Array.isArray(r)){ classifica=r; clSalvaLocale(r); clNuovo=r.findIndex(x=>x.nome===nome && x.punti===punti); } clStato=''; })
+    .catch(()=>{ clStato='offline'; });
+}
+function apriClassifica(da){ clDa=da||'title'; st='classifica'; attractT=0; caricaClassifica(); }
+// fine di una corsa: se è una partita completa e il punteggio entra nei primi 10, si chiede il nome
+function fineCorsa(){
+  clearTimeout(poTimer); clNuovo=-1;
+  if(fullRun && entraInClassifica(score)){
+    let nome=''; try{ nome=localStorage.getItem('pagoda64_nome')||''; }catch(e){}
+    nomeIns={ s:nome.slice(0,CL_MAX), t:0 }; st='nome'; sfx('bonus'); fullRun=false; return;
+  }
+  fullRun=false; st='title'; attractT=0;
+}
+
+// ---------- disegno: sagome tenui sullo sfondo, come nella schermata finale ----------
+function sfondoTenue(){
+  ctx.save(); ctx.globalAlpha=.12;
+  put(TORRE, TOM, 4, H-132, 1.5);
+  put(STATUA, STM2, W-40, H-90, 2);
+  put(CHIESA, CHM, W-74, 70, 1.1);
+  ctx.fillStyle=COL[1]; TITLE_LOGO.forEach((r,y)=>r.forEach((v,x)=>{ if(v) ctx.fillRect(10+x*1.5,74+y*1.5,1.5,1.5); }));
+  ctx.restore();
+}
+function drawClassifica(){
+  ctx.fillStyle=COL[14]; ctx.fillRect(0,0,W,H); ctx.fillStyle=COL[6]; ctx.fillRect(4,4,W-8,H-8);
+  sfondoTenue();
+  neon('CLASSIFICA', W/2, 14, 16, COL[7], COL[2]);
+  tx('DEL PAGODA', W/2, 38, COL[14], 'center');
+  const Y0=62, LH=24;
+  if(!classifica.length) tx(clStato==='carico'?'CARICAMENTO...':'NESSUN RECORD... ANCORA!', W/2, 150, COL[1], 'center');
+  classifica.forEach((r,i)=>{
+    const y=Y0+i*LH, nuovo = i===clNuovo, lamp = nuovo && Math.floor(now*4)%2;
+    if(nuovo){ ctx.fillStyle=COL[4]; ctx.fillRect(8,y-3,W-16,15); }
+    const c = lamp ? COL[1] : i===0 ? COL[7] : i<3 ? COL[1] : COL[3];
+    tx(String(i+1).padStart(2,' '), 10, y, c);
+    tx(r.nome, 34, y, c);
+    tx(pad(r.punti,6), W-10, y, c, 'right');
+  });
+  if(clStato==='invio') tx('INVIO IN CORSO...', W/2, H-30, COL[15], 'center');
+  else if(clStato==='offline') tx('SENZA RETE: SOLO SU QUESTO TELEFONO', W/2, H-30, COL[11], 'center');
+  if(Math.floor(now*2)%2) tx(clDa==='attract' ? 'TOCCA PER GIOCARE' : 'TOCCA PER CONTINUARE', W/2, H-16, COL[1], 'center');
+}
+
+// ---------- inserimento del nome, con la tastiera a schermo ----------
+const TASTI = ['ABCDEFG','HIJKLMN','OPQRSTU',"VWXYZ'.",'0123456','789-   '];
+const KX=9, KY=138, KW=26, KH=22;
+function drawNome(){
+  ctx.fillStyle=COL[14]; ctx.fillRect(0,0,W,H); ctx.fillStyle=COL[6]; ctx.fillRect(4,4,W-8,H-8);
+  sfondoTenue();
+  neon('NUOVO RECORD!', W/2, 14, 16, COL[7], COL[2]);
+  tx('PUNTI '+pad(score,6), W/2, 40, COL[1], 'center');
+  tx('IL TUO NOME:', W/2, 66, COL[14], 'center');
+  box(16,82,168,18,COL[0],COL[14]);
+  const s=nomeIns.s, cur = Math.floor(now*3)%2 && s.length<CL_MAX ? '_' : '';
+  tx(s+cur, 22, 87, COL[7]);
+  tx(s.length+'/'+CL_MAX, W-20, 104, COL[11], 'right');
+  TASTI.forEach((riga,r)=>[...riga].forEach((ch,c)=>{ if(ch===' ') return;
+    const x=KX+c*KW, y=KY+r*(KH+2); box(x,y,KW-2,KH,COL[14],COL[0]); tx(ch, x+(KW-2)/2, y+7, COL[1], 'center'); }));
+  const yb=KY+6*(KH+2)+4;
+  [['CANC',KX,56],['SPAZIO',KX+60,60],['OK',KX+124,58]].forEach(([t,x,w])=>{ box(x,yb,w,KH,t==='OK'?COL[5]:COL[4],COL[0]); tx(t, x+w/2, yb+7, COL[1], 'center'); });
+  tx('SALTA', W/2, yb+KH+12, COL[11], 'center');
+}
+function confermaNome(){
+  const nome=nomeIns.s.trim();
+  if(!nome){ nomeIns=null; st='title'; attractT=0; return; }
+  inviaPunteggio(nome.toUpperCase(), score); nomeIns=null; apriClassifica('record');
+}
+function tastoNome(ch){
+  if(ch==='CANC') nomeIns.s=nomeIns.s.slice(0,-1);
+  else if(ch==='OK') return confermaNome();
+  else if(ch==='SALTA'){ nomeIns=null; st='title'; attractT=0; return; }
+  else if(nomeIns.s.length<CL_MAX) nomeIns.s+=(ch==='SPAZIO'?' ':ch);
+  beep(1200,.03,'square',.03);
+}
+function tapNome(x,y){
+  const yb=KY+6*(KH+2)+4;
+  if(y>=KY && y<KY+6*(KH+2)){ const c=Math.floor((x-KX)/KW), r=Math.floor((y-KY)/(KH+2)); const ch=(TASTI[r]||'')[c]; if(ch && ch!==' ' && x>=KX) tastoNome(ch); return; }
+  if(y>=yb && y<yb+KH){ if(x<KX+58) tastoNome('CANC'); else if(x<KX+122) tastoNome('SPAZIO'); else tastoNome('OK'); return; }
+  if(y>=yb+KH+4 && y<yb+KH+26) tastoNome('SALTA');
+}
+caricaClassifica();
+
 // ---------- comandi ----------
 function advance(){
-  if(st==='title'){ reset(); if(/livello=?2|#2/i.test(location.href)){ startLevel2(); return true; } st='intro'; introT=0; return true; }   // ?livello=2 parte dal viale
+  if(st==='title'){ reset(); fullRun=true; if(/livello=?2|#2/i.test(location.href)){ fullRun=false; startLevel2(); return true; } st='intro'; introT=0; return true; }   // partita completa: vale per la classifica   // ?livello=2 parte dal viale
   if(st==='intro'){ startPlay(); return true; }
   if(st==='intro2'){ if(introT>.8){ st='play2'; startMusic(); } return true; }
   if(st==='intro3'){ if(introT>.8){ st='play3'; startMusic(); } return true; }
@@ -2740,7 +2848,7 @@ function advance(){
   if(st==='win' && lvl===2 && endT>1){ startLevel3(); return true; }
   if(st==='win' && lvl===3 && endT>1.5){ startLevel4(); return true; }
   if(st==='intro4'){ if(introT>.8){ st='play4'; startMusic(); } return true; }
-  if((st==='over'||st==='win') && endT>1){ st='title'; return true; }
+  if((st==='over'||st==='win') && endT>1){ fineCorsa(); return true; }
   return st!=='play' && st!=='play2' && st!=='play3' && st!=='play4';
 }
 function vpos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width, (e.clientY-r.top)*H/r.height]; }
@@ -2756,7 +2864,10 @@ cv.addEventListener('pointerdown', e=>{
     if(l!==s2.lane){ s2.lane=l; sfx('move'); }
     return;
   }
-  if(st==='title' && y>H-28){ if(x>=149){ setMode16(!MODE16); sfx('bonus'); return; } reset(); if(x<50) startScena12(); else if(x<99) startLevel3(); else startLevel4(); return; }   // tasti LIV 2 / 3 / 4
+  if(st==='classifica'){ if(clDa==='attract'){ st='title'; attractT=0; advance(); } else { st='title'; attractT=0; } return; }
+  if(st==='nome'){ tapNome(x,y); return; }
+  if(st==='title' && y>=294 && y<=324){ apriClassifica('title'); return; }   // tocco su RECORD/CLASSIFICA
+  if(st==='title' && y>H-28){ if(x>=149){ setMode16(!MODE16); sfx('bonus'); return; } reset(); fullRun=false; if(x<50) startScena12(); else if(x<99) startLevel3(); else startLevel4(); return; }   // tasti LIV 2 / 3 / 4
   if(st==='play4'){ if(y<LY){ if(x>W-24) muted=!muted; return; } if(x<W/2) s4.brake=true; else salta4(); return; }
   if(st==='finale'){ if(s4.fineTitoli) startPoesia(); return; }
   if(st==='poesia'){ tocchiPoesia(); return; }
@@ -2779,7 +2890,9 @@ cv.addEventListener('pointercancel', ()=>{ if(s4) s4.brake=false; });
 addEventListener('keydown', e=>{
   audioInit();
   const k=e.key.toLowerCase();
-  if(k==='m'){ muted=!muted; return; }
+  if(k==='m' && st!=='nome'){ muted=!muted; return; }
+  if(st==='nome'){ if(k==='enter') confermaNome(); else if(k==='backspace') tastoNome('CANC'); else if(k===' ') tastoNome('SPAZIO'); else if(/^[a-z0-9'.\-]$/.test(k)) tastoNome(k.toUpperCase()); e.preventDefault(); return; }
+  if(st==='classifica'){ st='title'; attractT=0; return; }
   if(st==='play2'){
     if(k==='arrowleft'||k==='a'){ s2.lane=Math.max(0,s2.lane-1); sfx('move'); e.preventDefault(); }
     if(k==='arrowright'||k==='d'){ s2.lane=Math.min(2,s2.lane+1); sfx('move'); e.preventDefault(); }
@@ -2811,6 +2924,8 @@ let last=performance.now();
 function loop(ts){
   const dt=Math.min(.05,(ts-last)/1000); last=ts; now+=dt;
   for(let i=0;i<4;i++) btnT[i]=Math.max(0,btnT[i]-dt);
+  if(st==='title'){ attractT+=dt; if(attractT>10) apriClassifica('attract'); }       // come nei cabinati: titolo e classifica si alternano
+  else if(st==='classifica'){ attractT+=dt; if(clDa==='attract' && attractT>8){ st='title'; attractT=0; } }
   if(st==='play') update(dt);
   else if(st==='play2') update2(dt);
   else if(st==='play3') update3(dt);
