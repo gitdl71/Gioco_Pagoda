@@ -771,11 +771,37 @@ function buildLogo(){
 }
 
 
+// ===== PERSONAGGI E FRASI (da personaggi.txt) =====
+const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","guai":["EHI, SONO IL BABBO!"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true}};
 </script>
 
 <script>
 // ===================== PAGODA 64 — PROTOTIPO "APERITIVO" =====================
 const COL = C64;
+
+// ---------- PERSONAGGI E FRASI: arrivano da personaggi.txt (vedi build.ps1) ----------
+// motto(id)        il tormentone del personaggio
+// frase(id)        una frase "contenta": il motto e le frasi, a rotazione
+// frase(id,'guai') una frase per quando qualcosa va storto, a rotazione
+// Il secondo argomento di riserva serve solo se nel file manca la voce.
+const CAST = (typeof PERSONAGGI !== 'undefined') ? PERSONAGGI : {};
+const giroFrasi = {};
+function motto(id, riserva=''){ const p=CAST[id]; return (p && p.motto) || riserva; }
+function frase(id, tipo='frasi', riserva=''){
+  const p=CAST[id]; if(!p) return riserva;
+  let l = tipo==='frasi' ? [p.motto, ...(p.frasi||[])].filter(Boolean) : (p[tipo]||[]);
+  if(!l.length) return riserva;
+  const k=id+'.'+tipo; giroFrasi[k] = ((giroFrasi[k] ?? -1) + 1) % l.length;
+  return l[giroFrasi[k]];
+}
+const nomeCast = id => (CAST[id] && (CAST[id].targhetta || CAST[id].nome)) || id.toUpperCase();
+const castDi = ruolo => Object.keys(CAST).filter(id => CAST[id].ruolo === ruolo);
+// i disegni di un personaggio (A, B e colori) cercati per nome; null se nello studio non c'è
+function spriteDi(id){
+  if(!/^[a-z][a-z0-9_]*$/.test(id)) return null;
+  try{ return new Function(`return (typeof ${id}A!=='undefined' && typeof ${id}Map!=='undefined') ? { A:${id}A, B:(typeof ${id}B!=='undefined' ? ${id}B : ${id}A), map:${id}Map } : null`)(); }
+  catch(e){ return null; }
+}
 const W = 200, H = 360;          // risoluzione virtuale verticale (rapporto vicino a quello dei telefoni)
 const LY = 24, LH = 62, NL = 4;  // corsie
 const BY = 274;                  // pulsanti
@@ -1054,7 +1080,7 @@ function hit(c, type){
     if(type==='tagliere') slow[c.lane]=6;
     else if(Math.random()<L1.ritorno) pending.push({lane:c.lane, x:c.x+12, t:1.1});
     if(c.val){ score+=150; shout('PROSIT! +150',2,COL[7]); sfx('bonus'); }   // la sua birra vale un bonus
-    if(combo%5===0){ score+=500; rob.moioT=1.6; rob.frase=(rob.nfr=(rob.nfr||0)+1)%2?'MOIO!':'MA BUON SALVE!'; say('COMBO +500', 100, lt(rob.lane)+14, COL[7], 1.4); sfx('bonus'); }
+    if(combo%5===0){ score+=500; rob.moioT=1.6; rob.frase=frase('roberta','frasi','MOIO!'); say('COMBO +500', 100, lt(rob.lane)+14, COL[7], 1.4); sfx('bonus'); }
   } else {
     combo=0; sfx('bad');
     if(c.state!=='angry'){ c.state='angry'; c.spd*=1.8; }
@@ -1106,7 +1132,7 @@ function update(dt){
   }
   // RAMBO: "CI PENSO IO!" ripulisce una corsia
   if(!rambo && nextRambo.length && T>nextRambo[0]){
-    nextRambo.shift(); rambo={lane:Math.floor(Math.random()*NL), x:-24, t:0}; shout('CI PENSO IO!',2.2,COL[13]); sfx('rambo');
+    nextRambo.shift(); rambo={lane:Math.floor(Math.random()*NL), x:-24, t:0}; shout(motto('rambo','CI PENSO IO!'),2.2,COL[13]); sfx('rambo');
   }
   if(rambo){
     rambo.x+=75*dt; rambo.t+=dt;
@@ -1159,8 +1185,12 @@ function update(dt){
 }
 
 function startPlay(){ st='play'; startMusic(); }
+let fraseFine='';   // la battuta della schermata di fine livello: scelta una volta sola, non a ogni fotogramma
 function end(win){
   st = win?'win':'over'; endT=0; stopMusic(); sfx(win ? (lvl===3?'bosses':'win') : 'lose');
+  fraseFine = lvl===2 ? (win ? 'CIN CIN!' : frase('noemi','guai','MANNAGGIA!'))
+            : lvl===4 ? 'CI RIPENSO IO!'
+            : (win ? frase('roberta','frasi','MOIO!') : frase('roberta','guai','SONO SCIOCCOBASITA!'));
   if(score>record){ record=score; newRecord=true; try{ localStorage.setItem('pagoda64_rec', record); }catch(e){} }
 }
 
@@ -1235,9 +1265,10 @@ function drawLane(i){
     icon(c.order, bx+2, by+2);
     if(c.state==='angry'){ ctx.fillStyle=COL[2]; ctx.fillRect(bx+12,by,2,7); ctx.fillRect(bx+12,by+9,2,2); }
   });
-  if(giom && giom.lane===i){ const bx=Math.max(0,Math.min(W-124,giom.x-50)); box(bx,y+9,124,12,COL[1]); tx('ALT! CONTROLLO!', bx+2, y+11, COL[0]); }
-  if(monica && monica.lane===i && monica.t<1.8){ box(MX-134,y+9,132,12,COL[1]); tx('TAGLIERE PRONTO!', MX-132, y+11, COL[0]); }
-  if(rambo && rambo.lane===i){ const bx=Math.max(0,Math.min(W-100,rambo.x+20)); box(bx,y+9,100,12,COL[1]); tx('CI PENSO IO!', bx+2, y+11, COL[0]); }
+  // fumetti larghi quanto la frase (le frasi arrivano da personaggi.txt)
+  if(giom && giom.lane===i){ const f=motto('giometti','ALT! CONTROLLO!'), bw=f.length*8+4, bx=Math.max(0,Math.min(W-bw,giom.x-50)); box(bx,y+9,bw,12,COL[1]); tx(f, bx+2, y+11, COL[0]); }
+  if(monica && monica.lane===i && monica.t<1.8){ const f=motto('monica','TAGLIERE PRONTO!'), bw=f.length*8+4, bx=Math.max(0,MX-bw-2); box(bx,y+9,bw,12,COL[1]); tx(f, bx+2, y+11, COL[0]); }
+  if(rambo && rambo.lane===i){ const f=motto('rambo','CI PENSO IO!'), bw=f.length*8+4, bx=Math.max(0,Math.min(W-bw,rambo.x+20)); box(bx,y+9,bw,12,COL[1]); tx(f, bx+2, y+11, COL[0]); }
   if(rob.lane===i && rob.moioT>0){ const f=rob.frase||'MOIO!', bw=f.length*8+4; box(RX-bw,y+9,bw,12,COL[1]); tx(f, RX-bw+2, y+11, COL[0]); }
 }
 
@@ -1298,27 +1329,20 @@ function drawEnd(){
     tx(win?'FINE APERITIVO!':'BAR IN TILT!', W/2, 30, win?COL[7]:COL[10], 'center');
     tx((win?'ORE ':'ALLE ')+clock(), W/2, 44, COL[15], 'center');
     put(robertaB, robertaMap, 76, 64, 2);
-    box(20,150,160,14,COL[1]);
-    tx(win?'MOIO!':'SONO SCIOCCOBASITA!', W/2, 153, COL[0], 'center');
   } else if(lvl===4){
     tx('NIENTE ALBERO!', W/2, 30, COL[10], 'center');
     tx("LO STAFF E' TUTTO AMMACCATO", W/2, 44, COL[15], 'center');
     put(ramboB, ramboMap, 76, 64, 2);
-    box(30,150,140,14,COL[1]);
-    tx('CI RIPENSO IO!', W/2, 153, COL[0], 'center');
   } else if(lvl===3){
     tx(win?'SERATA SALVA!':'STAFF FRADICIO!', W/2, 30, win?COL[7]:COL[10], 'center');
     tx(win?"IL BANCONE E' SALVO":'TROPPI SPRUZZI SBAGLIATI', W/2, 44, COL[15], 'center');
     put(win?robertaB:robertaA, robertaMap, 76, 64, 2);
-    box(20,150,160,14,COL[1]);
-    tx(win?'MA BUON SALVE!':'SONO SCIOCCOBASITA!', W/2, 153, COL[0], 'center');
   } else {
     tx(win?'BRINDISI COL MAESTRO!':'NIENTE BRINDISI!', W/2, 30, win?COL[7]:COL[10], 'center');
     tx(win?'CHAMPAGNE CONSEGNATO':'LO CHAMPAGNE ASPETTA', W/2, 44, COL[15], 'center');
     put(win?noemiB:noemiA, noemiMap, 76, 64, 2);
-    box(40,150,120,14,COL[1]);
-    tx(win?'CIN CIN!':'MANNAGGIA!', W/2, 153, COL[0], 'center');
   }
+  { const bw=Math.max(80, fraseFine.length*8+12); box(Math.round(W/2-bw/2),150,bw,14,COL[1]); tx(fraseFine, W/2, 153, COL[0], 'center'); }
   tx('PUNTI '+pad(score,6), W/2, 186, COL[1], 'center');
   if(!(win && lvl<3)) tx((newRecord?'NUOVO RECORD!':'RECORD '+pad(record,6)), W/2, 202, COL[7], 'center');
   if(endT>1 && Math.floor(now*2)%2) tx(win && lvl<3 ? 'TOCCA: LIVELLO '+(lvl+1) : 'TOCCA PER RIGIOCARE', W/2, 250, COL[1], 'center');
@@ -1614,7 +1638,7 @@ function spawn2(){
   if(Math.random()<L2.cuori) add('cuore',lanes[2],{z:z+12});
 }
 function trip(){
-  lives--; s2.inv=1.6; s2.oops=1.4; s2.msg=["EE' GUAGLIO'!","SCORDT S'E' SCURDAT!",'MANNAGGIA!'][s2.trips++%3]; s2.slowT=.8; flash=.4; sfx('bad');
+  lives--; s2.inv=1.6; s2.oops=1.4; s2.msg=frase('noemi','guai','MANNAGGIA!'); s2.trips++; s2.slowT=.8; flash=.4; sfx('bad');
   if(lives<=0) end(false);
 }
 function update2(dt){
@@ -1630,7 +1654,7 @@ function update2(dt){
     return;
   }
   if(!s2.bells){ s2.bells=true; sfx('campane'); }
-  if(s2.ready>0){ s2.ready-=dt; if(s2.ready<=0){ say('VIA!', W/2, 200, COL[7], .9); sfx('go'); s2.oops=1.6; s2.msg="EE' GUAGLIO'!"; } return; }
+  if(s2.ready>0){ s2.ready-=dt; if(s2.ready<=0){ say('VIA!', W/2, 200, COL[7], .9); sfx('go'); s2.oops=1.6; s2.msg=motto('noemi',"EE' GUAGLIO'!"); } return; }
   if(s2.cam>=L2.track){ s2.arriveT=0; s2.obs=[]; stopMusic(); return; }
   s2.inv=Math.max(0,s2.inv-dt); s2.oops=Math.max(0,s2.oops-dt); s2.slowT=Math.max(0,s2.slowT-dt);
   const v=(L2.v0+(L2.v1-L2.v0)*pct())*(s2.slowT>0?.45:1), cam0=s2.cam;
@@ -1647,7 +1671,7 @@ function update2(dt){
     o.done=true;
     if(Math.abs(W/2+o.lane*PL-s2.x)>=30) continue;
     if(o.type==='cuore'){ o.dead=true; score+=50; sfx('catch'); say('+50', s2.x, 280, COL[13], .7);
-      if(++s2.hearts%3===0){ s2.oops=1.6; s2.msg='CHE FACCIAMO BELLINO?'; } }   // ogni 3 cuoricini
+      if(++s2.hearts%3===0){ s2.oops=1.6; s2.msg=frase('noemi','frasi','CHE FACCIAMO BELLINO?'); } }   // ogni 3 cuoricini
     else if(s2.inv<=0) trip();
   }
   s2.obs=s2.obs.filter(o=>!o.dead && o.z-s2.cam>1);
@@ -1886,20 +1910,26 @@ const L3 = { dur:80, gap0:1.15, gap1:.55, hold0:1.8, hold1:.95, staff:.32 };
 const ROWS3 = [                                    // le due file: dove spuntano, quanto sono grandi, fin dove si alzano
   { clip:174, scale:1,   rise:30, xs:[30,88,146] },
   { clip:252, scale:1.5, rise:46, xs:[8,56,104,152] }];
-// chi può spuntare: bersagli (si colpiscono) e staff (da NON colpire)
-const WHO3 = {
-  rambo:    { name:'RAMBO', A:()=>ramboA,     B:()=>ramboB,     map:()=>ramboMap,     bad:true,  pts:150, hp:2, say:'CI PENSO IO!' },
-  giometti: { name:'GIOMETTI', A:()=>giomettiB,  B:()=>giomettiA,  map:()=>giomettiMap,  bad:true,  pts:120, say:'ALT! CONTROLLO!' },
-  valentini:{ name:'VALENTINI', A:()=>valentiniA, B:()=>valentiniB, map:()=>valentiniMap, bad:true,  pts:150 },
-  gianfry:  { name:'GIANFRY', A:()=>gianfryA,   B:()=>gianfryB,   map:()=>gianfryMap,   bad:true,  pts:120, ladro:true },
-  pacifico: { name:'PACIFICO', A:()=>pacificoA,   B:()=>pacificoB,   map:()=>pacificoMap,   bad:true,  pts:130, lento:true },
-  france:   { name:"FRANCE'", A:()=>franceA,    B:()=>franceB,    map:()=>franceMap,    bad:true,  pts:120, pittore:true },
-  roberta:  { A:()=>robertaA,   B:()=>robertaB,   map:()=>robertaMap,   bad:false, ahi:'SONO SCIOCCOBASITA!' },
-  noemi:    { A:()=>noemiA,     B:()=>noemiB,     map:()=>noemiMap,     bad:false, ahi:"EE' GUAGLIO'!" },
-  natasha:  { A:()=>natashaA,   B:()=>natashaB,   map:()=>natashaMap,   bad:false, ahi:'EHI! SONO DELLO STAFF!' },
-  monica:   { A:()=>monicaA,    B:()=>monicaB,    map:()=>monicaMap,    bad:false, ahi:'IL TAGLIERE NO!' },
-  corrado:  { A:()=>corradoA,   B:()=>corradoB,   map:()=>corradoMap,   bad:false, ahi:'EHI, SONO IL BABBO!' },
-  nina:     { A:()=>ninaA,      B:()=>ninaB,      map:()=>ninaMap,      bad:false, ahi:'BAU! BAU!', front:true } };
+// chi può spuntare: bersagli (i clienti, si colpiscono) e staff (da NON colpire).
+// Chi c'è, nome, punti, ruolo e frasi arrivano da personaggi.txt: un cliente nuovo con il suo disegno
+// nello studio compare da solo. Qui restano solo i comportamenti speciali, che vanno programmati.
+const SPECIALI3 = {
+  rambo:    { hp:2 },            // ce ne vogliono due
+  giometti: { scambia:true },    // di base mostra il disegno con la mano alzata
+  gianfry:  { ladro:true },
+  pacifico: { lento:true },      // si alza con calma
+  france:   { pittore:true },
+  nina:     { front:true } };
+const STAFF_RISERVA = ['roberta','noemi','natasha','monica','corrado','nina'];   // se personaggi.txt mancasse
+const WHO3 = {};
+for(const id of (Object.keys(CAST).length ? Object.keys(CAST) : [...Object.keys(SPECIALI3), ...STAFF_RISERVA])){
+  const sp=spriteDi(id); if(!sp) continue;                                    // senza disegno: solo nei titoli di coda
+  const p=CAST[id] || { ruolo: STAFF_RISERVA.includes(id) ? 'staff' : 'cliente' }, s=SPECIALI3[id] || {};
+  const cliente = p.ruolo==='cliente';
+  WHO3[id] = Object.assign({ name: cliente ? nomeCast(id) : undefined,
+    A: ()=> s.scambia ? sp.B : sp.A, B: ()=> s.scambia ? sp.A : sp.B, map: ()=>sp.map,
+    bad: cliente, pts: p.punti || 120 }, s);
+}
 const BAD3 = Object.keys(WHO3).filter(k=>WHO3[k].bad), GOOD3 = Object.keys(WHO3).filter(k=>!WHO3[k].bad);
 // bottiglie sulle mensole: Aperol, Campari, amari, grappe, gin
 const BOTT = [[COL[8],COL[1]],[COL[2],COL[1]],[COL[9],COL[7]],[COL[15],COL[1]],[COL[5],COL[1]],[COL[8],COL[7]]];
@@ -1927,7 +1957,7 @@ function spawn3(){
   if(!free.length) return;
   const hold = (L3.hold0-(L3.hold0-L3.hold1)*p) * (WHO3[who].ladro?1.6:1) * (WHO3[who].bad?1:1.15);
   const o={ who, row, slot:pick(free), up:0, st:'su', t:hold, hp:WHO3[who].hp||1, alt:0, rubaT:.5, colpito:0 };
-  if(WHO3[who].say) o.alt=1.1;
+  if(WHO3[who].bad && motto(who)){ o.alt=1.1; o.say=motto(who); }          // i clienti col tormentone lo dicono spuntando
   s3.pops.push(o);
 }
 // rettangolo visibile di un personaggio (sopra il bancone)
@@ -1955,7 +1985,7 @@ function tap3(x,y){
       o.colpito=.45; score+=W3.pts; say('+'+W3.pts, r.x+r.w/2, r.y-6, COL[13], .9);
     } else {
       sfx(o.who==='nina'?'woof':'ahi'); splash(x,y,8);
-      o.colpito=.9; o.ahi=1.3; flash=.4; lives--;
+      o.colpito=.9; o.ahi=1.3; o.ahiMsg=frase(o.who,'guai','AHI!'); flash=.4; lives--;
       if(lives<=0){ s3.fine=1.2; }
     }
     return;
@@ -1964,7 +1994,7 @@ function tap3(x,y){
   for(const b of s3.bott){
     if(b.rotta || x<b.x-1 || x>b.x+6 || y<b.y-b.h-2 || y>b.y) continue;
     b.rotta=1; score=Math.max(0,score-50); sfx('vetro'); splash(b.x+2,b.y-6,8);
-    say('-50', b.x+2, b.y-16, COL[10], .8); shout('SONO SCIOCCOBASITA!',1.6,COL[10]);
+    say('-50', b.x+2, b.y-16, COL[10], .8); shout(frase('roberta','guai','SONO SCIOCCOBASITA!'),1.6,COL[10]);
     return;
   }
   splash(x,y,5);                                                     // spruzzo a vuoto
@@ -2058,8 +2088,8 @@ function draw3(){
   // fumetti
   for(const o of s3.pops){
     const r=rect3(o), W3=WHO3[o.who];
-    if(o.ahi>0) bubble3(W3.ahi, r.x+r.w/2, r.clip+12);              // lo staff protesta sul fronte del bancone
-    else if(o.alt>0 && W3.say && !o.colpito) bubble3(W3.say, r.x+r.w/2, r.y-14);
+    if(o.ahi>0) bubble3(o.ahiMsg||'AHI!', r.x+r.w/2, r.clip+12);    // lo staff protesta sul fronte del bancone
+    else if(o.alt>0 && o.say && !o.colpito) bubble3(o.say, r.x+r.w/2, r.y-14);
   }
   // gocce d'acqua
   for(const d of s3.drops){ ctx.fillStyle=d.t>.3?COL[3]:COL[14]; ctx.fillRect(d.x,d.y,2,2); }
@@ -2088,10 +2118,13 @@ function drawIntro3(){
   tx('LIVELLO 3', W/2, 18, COL[1], 'center');
   tx('IL BANCONE', W/2, 32, COL[7], 'center');
   tx('SPRUZZA I CLIENTI:', W/2, 54, COL[13], 'center');
-  [['rambo',2],['giometti',35],['valentini',68],['gianfry',101],['france',134],['pacifico',167]].forEach(([k,x])=>put(WHO3[k].A(),WHO3[k].map(),x,68));
+  // in fila, distanziati in base a quanti sono (i nuovi personaggi entrano da soli)
+  const fila=(ids,x0,x1,y)=>{ const step=ids.length>1 ? Math.min(33,(x1-x0-24)/(ids.length-1)) : 0, w=step*(ids.length-1)+24, s=(x0+x1-w)/2;
+    ids.forEach((k,i)=>put(WHO3[k].A(),WHO3[k].map(),s+i*step,y)); };
+  fila(BAD3, 0, W, 68);
   tx('NON LO STAFF!', W/2, 118, COL[10], 'center');
-  [['roberta',0],['noemi',33],['natasha',66],['monica',99],['corrado',132]].forEach(([k,x])=>put(WHO3[k].A(),WHO3[k].map(),x+6,132));
-  put(ninaA, ninaMap, 172, 146);
+  fila(GOOD3.filter(k=>!WHO3[k].front), 0, WHO3.nina ? 170 : W, 132);
+  if(WHO3.nina) put(ninaA, ninaMap, 172, 146);
   tx('TOCCA PER SPRUZZARE', W/2, 186, COL[1], 'center');
   tx('3 ERRORI E SEI FUORI', W/2, 198, COL[1], 'center');
   tx('RAMBO: 2 SPRUZZI', W/2, 220, COL[15], 'center');
@@ -2247,7 +2280,8 @@ let SC4 = 1.35;                                                   // pickup, sta
 const GY4 = 300; let PX4 = -6;                                         // terra e posizione del pickup
 const STAFF4 = [['roberta',()=>robertaA,()=>robertaMap],['noemi',()=>noemiA,()=>noemiMap],['natasha',()=>natashaA,()=>natashaMap],
                 ['monica',()=>monicaA,()=>monicaMap],['corrado',()=>corradoA,()=>corradoMap]];
-const AHIA4 = ['MOIO!','MANNAGGIA!','AHIA!',"EE' GUAGLIO'!",'OCCHIO RAMBO!','SONO SCIOCCOBASITA!'];
+// le grida dello staff colpito dalle pigne: tutte le frasi "guai" dello staff (da personaggi.txt) più due fisse
+const AHIA4 = [...new Set([...castDi('staff').filter(id=>id!=='nina').flatMap(id=>CAST[id].guai||[]), 'AHIA!', 'OCCHIO RAMBO!'])];
 const OB4 = {                                                      // ostacoli: larghezza, altezza, velocità propria, sprite
   buca:     { w:24, h:0 },
   cinghiale:{ w:24, h:12, v:14,  A:()=>cinghialeA, B:()=>cinghialeB, map:()=>cinghialeMap },
@@ -2458,7 +2492,7 @@ function draw4(){
     const P=1.3, rx=PX4+90+(s4.treeX-30-PX4-90)*(k-back), cx=PX4+90+(s4.treeX-62-PX4-90)*(k-back);
     put(w&&k<1?bob(corradoA):corradoA, corradoMap, cx, GY4-38*P, P);
     put(w&&k<1?bob(ramboA):(t>1.2&&t<3.2?ramboB:ramboA), ramboMap, rx, GY4-38*P, P);
-    if(t>1.2 && t<2.6){ box(rx-40,GY4-66,100,12,COL[1]); tx('CI PENSO IO!', rx-38, GY4-64, COL[0]); }
+    if(t>1.2 && t<2.6){ const f=motto('rambo','CI PENSO IO!'), bw=f.length*8+4, bx=Math.max(0,Math.min(W-bw,rx-40)); box(bx,GY4-66,bw,12,COL[1]); tx(f, bx+2, GY4-64, COL[0]); }
   }
   for(const p of s4.pigne){                                          // freccia rossa sopra lo staff dove cadrà la pigna
     if(p.fatta) continue;
@@ -2488,7 +2522,8 @@ function drawIntro4(){
   tx('LA PINETA', W/2, 30, COL[13], 'center');
   tx("E' LA VIGILIA E AL", W/2, 50, COL[1], 'center');
   tx("PAGODA MANCA L'ALBERO!", W/2, 60, COL[1], 'center');
-  box(40,74,120,12,COL[1]); tx('RAMBO: CI PENSO IO!', W/2, 76, COL[0], 'center');
+  { let f='RAMBO: '+motto('rambo','CI PENSO IO!'); if(f.length>23) f=motto('rambo','CI PENSO IO!');
+    const bw=Math.max(120, f.length*8+8); box(Math.round(W/2-bw/2),74,bw,12,COL[1]); tx(f, W/2, 76, COL[0], 'center'); }
   s4.v=60; drawPickup(36, 112, false, false, false); s4.v=0;
   tx('TOCCA A DESTRA', W/2, 160, COL[7], 'center');
   tx('PER SALTARE', W/2, 170, COL[7], 'center');
@@ -2526,9 +2561,11 @@ function startFinale(){
   for(let i=0;i<70;i++) fiocchi.push({x:Math.random()*W, y:Math.random()*H, v:12+Math.random()*20});
   if(score>record){ record=score; newRecord=true; try{ localStorage.setItem('pagoda64_rec', record); }catch(e){} }
 }
+// staff e clienti nei titoli di coda: nell'ordine di personaggi.txt (Nina, se c'è, chiude lo staff con la "E")
+const titoliStaff = castDi('staff').filter(id=>id!=='nina').map(id=>CAST[id].nome).concat(CAST.nina ? ['E '+CAST.nina.nome] : []);
 const TITOLI = ['PAGODA 64','','UN REGALO DI NATALE','PER IL BAR PAGODA','DI TORRE DEL LAGO PUCCINI','',
-  '- LO STAFF -','ROBERTA','NOEMI','NATASHA','MONICA','CORRADO','E NINA','',
-  '- I CLIENTI -','RAMBO','GIOMETTI','VALENTINI','GIANFRY',"FRANCE' IL PITTORE",'PACIFICO','',
+  '- LO STAFF -', ...titoliStaff,'',
+  '- I CLIENTI -', ...castDi('cliente').map(id=>CAST[id].nome),'',
   'E TUTTO IL PAESE','','UN SALUTO AL MAESTRO','GIACOMO PUCCINI','','BUONE FESTE!'];
 function updateFinale(dt){
   s4.ft+=dt;
@@ -2661,12 +2698,12 @@ function tocchiPoesia(){
 const SC12_DUR = 9.2;
 const SC12_BATTUTE = [                                               // [quando, chi, testo, x del fumetto, y]
   [0.3, 'ROBERTA',  ['NOEMI! LO CHAMPAGNE','PER IL MAESTRO!'], 72, 214],
-  [1.3, 'NOEMI',    ["EE' GUAGLIO'!"], 100, 280],
+  [1.3, 'NOEMI',    [motto('noemi',"EE' GUAGLIO'!")], 100, 280],                 // i tormentoni arrivano da personaggi.txt
   [2.0, 'CORRADO',  ['IO INTANTO CHIUDO!'], 128, 214],
-  [2.7, 'GIOMETTI', ['ALT! CONTROLLO!'], 42, 230],
-  [3.4, 'NOEMI',    ["SCORDT S'E' SCURDAT!"], 100, 280],
-  [4.1, 'RAMBO',    ['CI PENSO IO!'], 160, 230],
-  [4.8, 'ROBERTA',  ['MOIO! VAI VAI!'], 72, 214],
+  [2.7, 'GIOMETTI', [motto('giometti','ALT! CONTROLLO!')], 42, 230],
+  [3.4, 'NOEMI',    [(CAST.noemi && CAST.noemi.guai && CAST.noemi.guai[0]) || "SCORDT S'E' SCURDAT!"], 100, 280],
+  [4.1, 'RAMBO',    [motto('rambo','CI PENSO IO!')], 160, 230],
+  [4.8, 'ROBERTA',  [motto('roberta','MOIO!').length<=13 ? motto('roberta','MOIO!')+' VAI VAI!' : motto('roberta','MOIO!')], 72, 214],
   [5.5, 'TUTTI',    ['CIAO NOEMI!'], 100, 196]];
 let sc12=null;
 function startScena12(){ stopMusic(); sc12={ t:0, fatti:{} }; st='scena12'; }
