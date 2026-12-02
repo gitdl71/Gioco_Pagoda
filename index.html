@@ -772,7 +772,7 @@ function buildLogo(){
 
 
 // ===== PERSONAGGI E FRASI (da personaggi.txt) =====
-const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","guai":["EHI, SONO IL BABBO!"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true}};
+const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","guai":["EHI, SONO IL BABBO!"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true}};
 </script>
 
 <script>
@@ -1187,6 +1187,7 @@ function update(dt){
 function startPlay(){ st='play'; startMusic(); }
 let fraseFine='';   // la battuta della schermata di fine livello: scelta una volta sola, non a ogni fotogramma
 function end(win){
+  if(!win) statistica('persa',{livello:lvl, punti:score, completa:fullRun});
   st = win?'win':'over'; endT=0; stopMusic(); sfx(win ? (lvl===3?'bosses':'win') : 'lose');
   fraseFine = lvl===2 ? (win ? 'CIN CIN!' : frase('noemi','guai','MANNAGGIA!'))
             : lvl===4 ? 'CI RIPENSO IO!'
@@ -1899,7 +1900,7 @@ function drawIntro2(){
   tx('PC: FRECCE SX/DX', W/2, 256, COL[14], 'center');
   if(introT>.8 && Math.floor(now*2)%2) tx('TOCCA PER PARTIRE', W/2, 300, COL[1], 'center');
 }
-function startLevel2(){ reset2(); st='intro2'; introT=0; }
+function startLevel2(){ reset2(); st='intro2'; introT=0; statistica('livello',{livello:2, completa:fullRun}); }
 
 // ===================== LIVELLO 3 — IL BANCONE =====================
 // Tiro al bersaglio al bar: davanti il bancone, dietro la bottigliera. I personaggi spuntano da dietro
@@ -1946,7 +1947,7 @@ function reset3(){
   [66,106,146].forEach((y,i)=>{ for(let x=10;x<190;x+=9){ if(i===0 && x>78 && x<122) continue; bott.push({x, y, c:BOTT[Math.floor(Math.random()*BOTT.length)], h:11+((x*7+i*5)%4), rotta:0}); } });
   s3={ pops:[], spawnT:1, drops:[], vernice:[], bott, errori:0 };
 }
-function startLevel3(){ reset3(); st='intro3'; introT=0; }
+function startLevel3(){ reset3(); st='intro3'; introT=0; statistica('livello',{livello:3, completa:fullRun}); }
 
 function spawn3(){
   const p=pct(), r=Math.random(), front=Math.random()<.6;
@@ -2304,7 +2305,7 @@ function reset4(){
   s4={ dist:0, v:L4.v0, jy:0, vy:0, brake:false, obs:[], pigne:[], spawnT:1.6, inv:0, msg:'', msgT:0,
        fase:'corsa', ft:0, treeX:0, stop:0, chips:[], scroll:0, bonk:0 };
 }
-function startLevel4(){ reset4(); st='intro4'; introT=0; }
+function startLevel4(){ reset4(); st='intro4'; introT=0; statistica('livello',{livello:4, completa:fullRun}); }
 function salta4(){
   if(s4.fase!=='corsa' || s4.jy>0) return;
   const o=s4.obs.filter(o=>!o.colpito && !o.passato && o.x>PX4).sort((a,b)=>a.x-b.x)[0];
@@ -2557,6 +2558,7 @@ function jingleBells(){                                              // Jingle B
 }
 let fiocchi=[];
 function startFinale(){
+  statistica('finita',{livello:4, punti:score, completa:fullRun});
   st='finale'; s4.ft=0; stopMusic(); fiocchi=[];
   for(let i=0;i<70;i++) fiocchi.push({x:Math.random()*W, y:Math.random()*H, v:12+Math.random()*20});
   if(score>record){ record=score; newRecord=true; try{ localStorage.setItem('pagoda64_rec', record); }catch(e){} }
@@ -2874,10 +2876,19 @@ function tapNome(x,y){
   if(y>=yb+KH+4 && y<yb+KH+26) tastoNome('SALTA');
 }
 caricaClassifica();
-
+// ---------- statistiche anonime (foglio "Statistiche" dello stesso foglio Google) ----------
+// Nessun nome: un codice casuale per telefono, il tipo di telefono e gli eventi della partita.
+// Si inviano solo dal sito vero (github.io): le prove dal PC non sporcano il foglio.
+const STAT_ID = (()=>{ try{ let id=localStorage.getItem('pagoda64_id'); if(!id){ id=Math.random().toString(36).slice(2,10); localStorage.setItem('pagoda64_id',id); } return id; }catch(e){ return 'anonimo'; } })();
+const STAT_DISP = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC';
+function statistica(evento, extra){
+  if(!CLASSIFICA_URL || !/github\.io$/.test(location.hostname)) return;
+  try{ fetch(CLASSIFICA_URL, { method:'POST', body: JSON.stringify(Object.assign({ tipo:'evento', id:STAT_ID, evento, disp:STAT_DISP }, extra||{})) }).catch(()=>{}); }catch(e){}
+}
+statistica('apertura');
 // ---------- comandi ----------
 function advance(){
-  if(st==='title'){ reset(); fullRun=true; if(/livello=?2|#2/i.test(location.href)){ fullRun=false; startLevel2(); return true; } st='intro'; introT=0; return true; }   // partita completa: vale per la classifica   // ?livello=2 parte dal viale
+  if(st==='title'){ reset(); fullRun=true; statistica('partita'); if(/livello=?2|#2/i.test(location.href)){ fullRun=false; startLevel2(); return true; } st='intro'; introT=0; return true; }   // partita completa: vale per la classifica   // ?livello=2 parte dal viale
   if(st==='intro'){ startPlay(); return true; }
   if(st==='intro2'){ if(introT>.8){ st='play2'; startMusic(); } return true; }
   if(st==='intro3'){ if(introT>.8){ st='play3'; startMusic(); } return true; }
