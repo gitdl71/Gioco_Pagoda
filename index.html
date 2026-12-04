@@ -1744,7 +1744,7 @@ function buildViale(){
   const free=(sd,zz)=>!zone.some(q=>(q.side===0||q.side===sd) && zz>q.a && zz<q.b);
   for(let zz=18; zz<L-20; zz+=8) for(const sd of [-1,1]){
     const zt=zz+(sd>0?4:0); if(Math.abs(zt-z('ponte'))<6) continue;
-    if(sd>0 && Math.abs(zt-L*.92)<26) continue;                     // niente pini davanti alla Torre
+    if(sd>0 && zt>L*.92-150 && zt<L*.92+26) continue;               // niente pini davanti alla Torre: si vede arrivare da lontano
     const pino=zt>z('pini');
     out.push({z:zt, kind:'tree', side:sd, rows:pino?PINO:PLATANO, map:pino?PIM:PLM, f:4});
   }
@@ -1757,7 +1757,7 @@ function buildViale(){
   out.push({z:z('scuola'), kind:'bld', side:-1, rows:SCUOLA, map:SCM, f:4, off:1.5, name:['SCUOLA ELEMENTARE','PUCCINI']});
   out.push({z:z('mencarini'), kind:'bld', side:1, rows:MENCARINI, map:MEM, f:4, off:1.5, name:['ALIMENTARI','MENCARINI']});
   out.push({z:z('stadio'), kind:'bld', side:1, rows:STADIO, map:STM, f:4, off:1.5, name:['STADIO','FERRACCI']});
-  out.push({z:L*.92, kind:'bld', side:1, rows:TORRE, map:TOM, f:4, off:1.5});   // la Torre: senza cartello
+  out.push({z:L*.92, kind:'bld', side:1, rows:TORRE, map:TOM, f:6, off:1.5});   // la Torre: senza cartello, più grande perché si veda bene anche sul telefono
   out.push({z:z('ponte'), kind:'ponte'});
   return out;
 }
@@ -2103,6 +2103,7 @@ function spawn3(){
   const hold = (L3.hold0-(L3.hold0-L3.hold1)*p) * (WHO3[who].ladro?1.6:1) * (WHO3[who].bad?1:1.15);
   const o={ who, row, slot:pick(free), up:0, st:'su', t:hold, hp:WHO3[who].hp||1, alt:0, rubaT:.5, colpito:0 };
   if(WHO3[who].bad && motto(who)){ o.alt=1.1; o.say=motto(who); }          // i clienti col tormentone lo dicono spuntando
+  else if(!WHO3[who].bad && frase(who)){ o.alt=1.1; o.say=frase(who); }    // anche lo staff dice le sue frasi (a rotazione)
   s3.pops.push(o);
 }
 // rettangolo visibile di un personaggio (sopra il bancone)
@@ -2223,10 +2224,11 @@ function draw3(){
   // pavimento a piastrelle beige
   for(let j=0, y=308; y<H; j++, y+=10) for(let x=0; x<W; x+=10){ ctx.fillStyle=((x/10+j)%2)?COL[12]:COL[15]; ctx.fillRect(x,y,10,10); }
   // targhette col nome dei bersagli sul pavimento, allineate al personaggio:
-  // fila davanti su due righe alternate (così non si sovrappongono), fila dietro sulla terza
+  // quattro righe: fila davanti su due righe alternate, fila dietro su altre due (il posto di mezzo da solo),
+  // così anche i nomi lunghi (VALENTINI) non coprono quelli accanto
   for(const o of s3.pops){
     const W3=WHO3[o.who]; if(!W3.name || o.st==='giu') continue;
-    const r=rect3(o), y = o.row===1 ? (o.slot%2 ? 327 : 313) : 341;
+    const r=rect3(o), y = o.row===1 ? (o.slot%2 ? 322 : 309) : (o.slot===1 ? 335 : 348);
     const w=W3.name.length*8+4, x=Math.round(Math.max(1,Math.min(W-w-1,r.x+r.w/2-w/2)));
     box(x,y,w,11,COL[1]); ctx.font='8px "Press Start 2P", monospace'; ctx.textBaseline='top'; ctx.textAlign='left'; ctx.fillStyle=COL[0]; ctx.fillText(W3.name,x+2,y+2);
   }
@@ -2423,8 +2425,12 @@ const SALTO4 = { cinghiale:{H:60,D:250}, daino:{H:75,D:250}, buca:{H:40,D:210}, 
 let SC4 = 1.35;                                                   // pickup, staff e animali in grande, in proporzione ai pini
 // pickup un filo più piccolo e spostato a sinistra: più spazio davanti per vedere arrivare gli ostacoli
 const GY4 = 300; let PX4 = -6;                                         // terra e posizione del pickup
-const STAFF4 = [['roberta',()=>robertaA,()=>robertaMap],['noemi',()=>noemiA,()=>noemiMap],['natasha',()=>natashaA,()=>natashaMap],
-                ['monica',()=>monicaA,()=>monicaMap],['corrado',()=>corradoA,()=>corradoMap]];
+// nel cassone (scelta di Giovanni, 04/12/2026): Corrado, Debora, Barbara, Natasha e Monica
+const STAFF4 = [['corrado',()=>corradoA,()=>corradoMap],['debora',()=>deboraA,()=>deboraMap],['barbara',()=>barbaraA,()=>barbaraMap],
+                ['natasha',()=>natashaA,()=>natashaMap],['monica',()=>monicaA,()=>monicaMap]].filter(([k])=>spriteDi(k));
+// le chiacchiere nel cassone: a turno ognuno dice una delle sue frasi (personaggi.txt), così si sentono tutte
+const PARLA4 = STAFF4.map(([k])=>k).filter(k=>CAST[k] && (CAST[k].motto || (CAST[k].frasi||[]).length));
+const PASSO4 = () => STAFF4.length>5 ? 5.5 : 8;                   // con più persone nel cassone si stringono
 // le grida dello staff colpito dalle pigne: tutte le frasi "guai" dello staff (da personaggi.txt) più due fisse
 const AHIA4 = [...new Set([...castDi('staff').filter(id=>id!=='nina').flatMap(id=>CAST[id].guai||[]), 'AHIA!', 'OCCHIO RAMBO!'])];
 const OB4 = {                                                      // ostacoli: larghezza, altezza, velocità propria, sprite
@@ -2447,7 +2453,7 @@ function reset4(){
   lvl=4; T=0; lives=5;   // l'ultimo livello è lungo: 5 vite, così il gran finale lo vedono tutti
   texts=[]; banner=null; flash=0;
   s4={ dist:0, v:L4.v0, jy:0, vy:0, brake:false, obs:[], pigne:[], spawnT:1.6, inv:0, msg:'', msgT:0,
-       fase:'corsa', ft:0, treeX:0, stop:0, chips:[], scroll:0, bonk:0 };
+       fase:'corsa', ft:0, treeX:0, stop:0, chips:[], scroll:0, bonk:0, chiac:'', chiacT:0, chiacI:0, chiacNext:3, giro:0 };
 }
 function startLevel4(){ reset4(); st='intro4'; introT=0; statistica('livello',{livello:4, completa:fullRun}); }
 function salta4(){
@@ -2483,6 +2489,9 @@ function update4(dt){
   for(const t of texts){ t.t-=dt; t.y-=10*dt; } texts=texts.filter(t=>t.t>0);
   if(banner){ banner.t-=dt; if(banner.t<=0) banner=null; }
   flash=Math.max(0,flash-dt); s4.inv=Math.max(0,s4.inv-dt); s4.msgT=Math.max(0,s4.msgT-dt); s4.bonk=Math.max(0,s4.bonk-dt);
+  s4.chiacT=Math.max(0,s4.chiacT-dt);
+  if(s4.fase==='corsa' && PARLA4.length && (s4.chiacNext-=dt)<=0 && s4.msgT<=0){   // ogni 4-5 secondi parla qualcuno, a turno
+    const k=PARLA4[s4.giro++ % PARLA4.length]; s4.chiac=frase(k); s4.chiacT=1.8; s4.chiacI=STAFF4.findIndex(([id])=>id===k); s4.chiacNext=4+Math.random(); }
   s4.ft+=dt;
   for(const c of s4.chips){ c.t-=dt; c.x+=c.vx*dt; c.y+=c.vy*dt; c.vy+=300*dt; } s4.chips=s4.chips.filter(c=>c.t>0);
   if(s4.fase==='ko'){ if(s4.ft>1.4) end(false); return; }
@@ -2597,7 +2606,7 @@ function drawPickup(x, y, conAlbero, senzaRambo, senzaCorrado){     // y = bordo
   const S=SC4;
   STAFF4.forEach(([k,A,M],i)=>{ if(senzaCorrado && k==='corrado') return;   // staff in piedi nel cassone: il busto sparisce dietro la sponda
     const bob = (Math.floor(now*6)+i)%3===0 && s4 && s4.v>5 ? -1 : 0;
-    put(testa(k,A()), M(), x+(5+i*8)*S, y+(-13+(i%2)+bob)*S, S); });
+    put(testa(k,A()), M(), x+(5+i*PASSO4())*S, y+(-13+(i%2)+bob)*S, S); });
   put(Math.floor(now*10)%2 && s4 && s4.v>5 ? PICKUP_B : PICKUP, pickupMap, x, y, S);
   if(!senzaRambo){                                                   // Rambo alla guida, ben visibile nell'abitacolo
     ctx.save(); ctx.beginPath(); ctx.rect(x+53*S,y+5*S,13*S,7*S); ctx.clip();
@@ -2647,6 +2656,8 @@ function draw4(){
   }
   for(const c of s4.chips){ ctx.fillStyle=COL[8]; ctx.fillRect(c.x,c.y,2,2); }
   if(s4.msgT>0){ const w=s4.msg.length*8+8, bx=Math.max(0,Math.min(W-w,PX4+36-w/2)); box(bx,py-38,w,12,COL[1]); tx(s4.msg, bx+w/2, py-36, COL[0], 'center'); }
+  else if(s4.chiacT>0 && fase==='corsa'){ const w=s4.chiac.length*8+8, cx=PX4+(13+s4.chiacI*PASSO4())*SC4, bx=Math.max(0,Math.min(W-w,cx-w/2));   // chiacchiere: fumetto sopra chi parla
+    box(bx,py-38,w,12,COL[1]); tx(s4.chiac, bx+w/2, py-36, COL[0], 'center'); ctx.fillStyle=COL[1]; ctx.fillRect(Math.round(cx)-1,py-26,3,3); }
   texts.forEach(t=>{ const hw=t.s.length*4+2; tx(t.s, Math.max(hw,Math.min(W-hw,t.x)), t.y, t.c, 'center'); });
   if(flash>0 && Math.floor(flash*16)%2){ ctx.fillStyle='rgba(136,57,50,.45)'; ctx.fillRect(0,LY,W,H-LY); }
   if(fase==='corsa' && T<4){ ctx.globalAlpha=.85; tx('< FRENA', 4, H-12, COL[1]); tx('SALTA >', W-4, H-12, COL[1], 'right'); ctx.globalAlpha=1; }
