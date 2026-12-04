@@ -751,6 +751,150 @@ for(let r=16;r<=18;r++){ natashaA[r]=setCols(natashaA[r],3,'TTT'); natashaA[r]=s
 const natashaB = natashaA.slice();               // sorriso
 natashaB[10] = ".....KHHSKWWWWKSHHK.....";
 
+// ---------- BARBARA (24 x 38) ----------
+// Dalla foto (04/12/2026): cugina di Roberta, staff. Capelli biondi alle spalle con le radici scure,
+// occhiali da sole sulla testa, sorrisone, felpa a fiori azzurra e rosa legata in vita, leggings neri.
+// Al bar con la maglia nera #PAGODA come le altre. Nel secondo frame fa il cuore con le mani.
+const barbaraMap = {K:C64[0],H:C64[7],h:C64[8],g:C64[12],S:C64[10],s:C64[8],W:C64[1],T:C64[11],D:C64[15],
+                    B:C64[3],C:C64[14],P:C64[10],R:C64[2],J:C64[11],L:C64[15],N:C64[11]};
+const barbaraA = [
+"........KKKKKKKK........",
+".......KhhhhhhhhK.......",
+"......KhKggKKggKhK......",
+".....KHHHHHHHHHHHHK.....",
+".....KHHSSSSSSSSHHK.....",
+".....KHSSSSSSSSSSHK.....",
+".....KHSKKSSSSKKSHK.....",
+".....KHSSSSSSSSSSHK.....",
+".....KHSSSSssSSSSHK.....",
+".....KHSSSSSSSSSSHK.....",
+".....KHSSKWWWWKSSHK.....",
+".....KHHSSKKKKSSHHK.....",
+"....KHHHHKSSSSKHHHHK....",
+"....KHHHHHKSSKHHHHHK....",
+"...KHHHKTTTTWTTTTKHHHK..",
+"...KHHKTTTTTTTTTTTTKHHK.",
+torso('HHT','TTTTTTTTTTT','THH'),
+torso('HHT','TTTTTTTTTTT','THH'),
+torso('HTT','TTTTTTTTTTT','TTH'),
+torso('TTT','TTTTTTTTTTT','TTT'),
+torso('SSS','TTTTTTTTTTT','SSS'),
+torso('SSS','TTTTTTTTTTT','SSS'),
+torso('SSS','BBCBPBBCBPB','SSS'),
+torso('SSS','PBBCBBBCBBP','SSS'),
+"...KKKKCBJJJJJJJJBCKKKK.",
+"......KBJJJJJJJJJBK.....",
+"......KCJJJJKJJJJCK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KJJJJK.KJJJJK.....",
+"......KKKKKK.KKKKKK.....",
+"......KWWWWK.KWWWWK.....",
+".....KWWLWWK.KWWLWWK....",
+".....KKKKKKK.KKKKKKK...."];
+stampShirtLogo(barbaraA, 17, 7);               // logo Pagoda sulla maglia
+const barbaraB = barbaraA.slice();             // il cuore con le mani: "SORRIDI ALLA VITA"
+[ "..KHHTKTTSSSTSSSTTKTHHK.",
+  "..KHHTKTSRRRSRRRSTKTHHK.",
+  "..KHTTKTTSRRRRRSTTKTTHK.",
+  "..KTTTKTTTSRRRSTTTKTTTK.",
+  "......KTTTTSRSTTTTK.....",
+  "......KTTTTTSTTTTTK.....",
+  "......KBBCBPBBCBPBK.....",
+  "......KPBBCBBBCBBPK.....",
+  "......KCBJJJJJJJBCK....." ].forEach((r,i)=>barbaraB[16+i]=r);
+barbaraB[6] = ".....KHSSKSSSSKSSHK.....";   // occhi strizzati dalla risata
+
+// ---------- DEBORA (24 x 38) ----------
+// Dalla foto (04/12/2026): cugina di Roberta, staff. Caschetto rosso ramato alla mascella,
+// occhialoni neri squadrati, orecchini a cerchio, leggings blu scuro. Maglia nera #PAGODA.
+// Nel secondo frame alza le sopracciglia e storce la bocca: "MAH!".
+const deboraMap = Object.assign({}, noemiMap, {H:C64[2],h:C64[8],O:C64[15],J:C64[11],j:C64[11]});
+const deboraA = noemiA.slice();
+[
+"........KKKKKKKK........",
+".......KHHHHHHHHK.......",
+"......KHHHhHHHHHHK......",
+".....KHHHHHHHHHHHHK.....",
+".....KHHSSSSSSSSHHK.....",
+".....KHKKKKKKKKKKHK.....",
+".....KHKSKSKKSKSKHK.....",
+".....KHKKKKSSKKKKHK.....",
+".....KHSSSSssSSSSHK.....",
+".....KHSSSSSSSSSSHK.....",
+".....KHSSKWWWWKSSHK.....",
+"....OKHHSSKKKKSSHHKO....",
+".....KKKKKSSSSKKKKK.....",
+"........KKSSSSKK........",
+"...KTTTTTTTTWTTTTTTTTK..",
+"...KTTTTTTTTTTTTTTTTTTK."].forEach((r,i)=>deboraA[i]=r);
+for(let r=16;r<=18;r++){ deboraA[r]=setCols(deboraA[r],3,'TTT'); deboraA[r]=setCols(deboraA[r],19,'TTT'); }   // niente capelli sulle spalle
+deboraA[24] = "...KKKKKKKKKKKKKKKKKKK..";   // cintura: stacca la maglia dai leggings scuri
+const deboraB = deboraA.slice();
+deboraB[4]  = ".....KHHSKKSSKKSHHK.....";   // sopracciglia alzate
+deboraB[10] = ".....KHSSSSSSKKSSHK.....";   // bocca storta: "MAH!"
+deboraB[11] = "....OKHHSSSSSSSSHHKO....";
+
+// ---------- INELKE (24 x 38) ----------
+// Dalla foto (04/12/2026): signora anziana, cliente storica. Gran cofana di capelli biondo-cenere
+// vaporosi, rughe, orecchino d'oro, piumino bianco e azzurro a disegni di brina con la zip rossa.
+// Ordina sempre il ginseng macchiato. Nel secondo frame alza il dito: "A CHE ORA APRE IL BAR?!"
+const inelkeMap = {K:C64[0],H:C64[7],h:C64[15],S:C64[10],s:C64[8],W:C64[1],P:C64[3],B:C64[14],R:C64[2],
+                   Y:C64[7],D:C64[11],N:C64[9]};
+const inelkeA = [
+".......KK.KKKK.KK.......",
+".....KKHHKHHHHKHHKK.....",
+"....KHHhHHHHhHHHHhHK....",
+"...KHHHHHHhHHHHHHHHK....",
+"...KHhHHHHHHHHHHHhHK....",
+"...KHHHSSSSSSSSSSHHK....",
+"...KHHSsSSSSSSSsSHHK....",
+"...KHHSKKSSSSSKKSHHK....",
+"....KHSSSSSssSSSSHK.....",
+"....KHSSSSSSSSSSSHK.....",
+"...YKHSsSSKKKKSSsHKY....",
+"....KHHSSSSSSSSSHHK.....",
+".....KHHSSSSSSSSHHK.....",
+"......KKKSSSSSSKKK......",
+"...KWWWWWBBRBBWWWWWWK...",
+torso('WWW','WWWWBRBWWWW','WWW'),
+torso('PPP','PPPPPRPPPPP','PPP'),
+torso('WWW','WWWWWRWWWWW','WWW'),
+torso('WWW','WBWWWRWWWBW','WWW'),
+torso('PPP','PPPPPRPPPPP','PPP'),
+torso('WWW','WWWWWRWWWWW','WWW'),
+torso('WWW','WWBWWRWWBWW','WWW'),
+torso('SSS','PPPPPRPPPPP','SSS'),
+torso('SSS','WWWWWWWWWWW','SSS'),
+"...KKKKWWWWWWWWWWWKKKK..",
+"......KDDDDDDDDDDDK.....",
+"......KDDDDDKDDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KDDDDK.KDDDDK.....",
+"......KKKKKK.KKKKKK.....",
+"......KNNNNK.KNNNNK.....",
+".....KNNNNNK.KNNNNNK....",
+".....KKKKKKK.KKKKKKK...."];
+const inelkeB = inelkeA.slice();               // bocca aperta e dito alzato
+inelkeB[10] = "...YKHSsSKKKKKKSsHKY....";
+inelkeB[11] = "....KHHSKRRRRKSSHHK.....";
+inelkeB[9]  = setCols(inelkeA[9],21,'K');
+inelkeB[10] = setCols(inelkeB[10],20,'.KSK');
+inelkeB[11] = setCols(inelkeB[11],20,'KSSK');
+inelkeB[12] = setCols(inelkeA[12],20,'KSSK');
+inelkeB[13] = setCols(inelkeA[13],20,'KWWK');
+for(let r=20;r<=23;r++) inelkeB[r] = setCols(inelkeB[r],19,'....');   // il braccio destro è alzato
+inelkeB[24] = setCols(inelkeB[24],19,'...');
+
 // ---------- LOGO (41 x 27) ----------
 function buildLogo(){
   const W=41,H=27,g=[...Array(H)].map(()=>Array(W).fill(0));
@@ -772,7 +916,7 @@ function buildLogo(){
 
 
 // ===== PERSONAGGI E FRASI (da personaggi.txt) =====
-const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","guai":["EHI, SONO IL BABBO!"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true}};
+const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!","NO VABBE\u0027!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?","SFIGATI!"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","motto":"BELLINA!","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!","SON TUTTA UN DOLORE!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","frasi":["RAMARRO VERDE","RODODENDRO"],"guai":["EHI, SONO IL BABBO!"],"disegno":true},"barbara":{"nome":"BARBARA","sprite":"barbara","ruolo":"staff","motto":"SORRIDI ALLA VITA","frasi":["LA VITA TI SORRIDE"],"disegno":true},"debora":{"nome":"DEBORA","sprite":"debora","ruolo":"staff","motto":"IO BOH MA ANCHE VOI!","frasi":["MAH!","MA CHE SI BEVE"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true},"inelke":{"nome":"INELKE","sprite":"inelke","ruolo":"cliente","motto":"A CHE ORA APRE IL BAR?!","punti":140,"disegno":true}};
 </script>
 
 <script>
