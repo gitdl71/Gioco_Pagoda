@@ -916,11 +916,11 @@ function buildLogo(){
 
 
 // ===== PERSONAGGI E FRASI (da personaggi.txt) =====
-const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!","NO VABBE\u0027!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?","SFIGATI!"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","motto":"BELLINA!","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!","SON TUTTA UN DOLORE!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","frasi":["RAMARRO VERDE","RODODENDRO"],"guai":["EHI, SONO IL BABBO!"],"disegno":true},"barbara":{"nome":"BARBARA","sprite":"barbara","ruolo":"staff","motto":"SORRIDI ALLA VITA","frasi":["LA VITA TI SORRIDE"],"disegno":true},"debora":{"nome":"DEBORA","sprite":"debora","ruolo":"staff","motto":"IO BOH MA ANCHE VOI!","frasi":["MAH!","MA CHE SI BEVE"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true},"inelke":{"nome":"INELKE","sprite":"inelke","ruolo":"cliente","motto":"A CHE ORA APRE IL BAR?!","punti":140,"disegno":true}};
+const PERSONAGGI = {"roberta":{"nome":"ROBERTA","sprite":"roberta","ruolo":"staff","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!","NO VABBE\u0027!"],"guai":["SONO SCIOCCOBASITA!"],"disegno":true},"noemi":{"nome":"NOEMI","sprite":"noemi","ruolo":"staff","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?","SFIGATI!"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"],"disegno":true},"natasha":{"nome":"NATASHA","sprite":"natasha","ruolo":"staff","motto":"BELLINA!","guai":["EHI! SONO DELLO STAFF!"],"disegno":true},"monica":{"nome":"MONICA","sprite":"monica","ruolo":"staff","motto":"TAGLIERE PRONTO!","guai":["IL TAGLIERE NO!","SON TUTTA UN DOLORE!"],"disegno":true},"corrado":{"nome":"CORRADO","sprite":"corrado","ruolo":"staff","frasi":["RAMARRO VERDE","RODODENDRO"],"guai":["EHI, SONO IL BABBO!"],"disegno":true},"barbara":{"nome":"BARBARA","sprite":"barbara","ruolo":"staff","motto":"SORRIDI ALLA VITA","frasi":["LA VITA TI SORRIDE"],"disegno":true},"debora":{"nome":"DEBORA","sprite":"debora","ruolo":"staff","motto":"IO BOH MA ANCHE VOI!","frasi":["MAH!","MA CHE SI BEVE"],"disegno":true},"nina":{"nome":"NINA","sprite":"nina","ruolo":"staff","guai":["BAU! BAU!"],"disegno":true},"rambo":{"nome":"RAMBO","sprite":"rambo","ruolo":"cliente","motto":"CI PENSO IO!","punti":150,"disegno":true},"giometti":{"nome":"GIOMETTI","sprite":"giometti","ruolo":"cliente","motto":"ALT! CONTROLLO!","punti":120,"disegno":true},"valentini":{"nome":"VALENTINI","sprite":"valentini","ruolo":"cliente","punti":150,"disegno":true},"gianfry":{"nome":"GIANFRY","sprite":"gianfry","ruolo":"cliente","punti":120,"disegno":true},"france":{"nome":"FRANCE\u0027 IL PITTORE","sprite":"france","ruolo":"cliente","targhetta":"FRANCE\u0027","punti":120,"disegno":true},"pacifico":{"nome":"PACIFICO","sprite":"pacifico","ruolo":"cliente","punti":130,"disegno":true},"inelke":{"nome":"HINEKE","sprite":"inelke","ruolo":"cliente","motto":"A CHE ORA APRE IL BAR?!","punti":140,"disegno":true}};
 </script>
 
 <script>
-// ===================== PAGODA 64 — PROTOTIPO "APERITIVO" =====================
+// ===================== PAGODA 64 — GIOCO DI NATALE 2026 =====================
 const COL = C64;
 
 // ---------- PERSONAGGI E FRASI: arrivano da personaggi.txt (vedi build.ps1) ----------
@@ -1451,10 +1451,9 @@ function drawTitle(){
   tx('PC: FRECCE SU/GIU', W/2, 276, COL[14], 'center');
   tx('SINISTRA/DESTRA', W/2, 286, COL[14], 'center');
   tx('SPAZIO = JOLLY', W/2, 296, COL[14], 'center');
-  tx('RECORD '+pad(record,6), W/2, 300, COL[7], 'center');
-  if(Math.floor(now*2)%2) tx('> CLASSIFICA <', W/2, 314, COL[13], 'center');
-  [['LIV 2',2],['LIV 3',51],['LIV 4',100]].forEach(([s,x])=>{ box(x,H-24,47,16,COL[14]); tx(s, x+24, H-20, COL[1], 'center'); });   // scorciatoie per le prove
-  box(149,H-24,49,16,MODE16?COL[7]:COL[14]); tx('16BIT', 174, H-20, MODE16?COL[0]:COL[1], 'center');   // grafica 16 bit acceso/spento   // grafica 16 bit acceso/spento
+  tx('RECORD '+pad(record,6), W/2, 309, COL[7], 'center');
+  if(Math.floor(now*2)%2) tx('> CLASSIFICA <', W/2, 321, COL[13], 'center');
+  box(W/2-25,H-24,50,16,MODE16?COL[7]:COL[14]); tx('16BIT', W/2, H-20, MODE16?COL[0]:COL[1], 'center');   // grafica 16 bit acceso/spento
 }
 function drawIntro(){
   ctx.fillStyle=COL[6]; ctx.fillRect(0,0,W,H);
@@ -3043,7 +3042,7 @@ function statistica(evento, extra){
 statistica('apertura');
 // ---------- comandi ----------
 function advance(){
-  if(st==='title'){ reset(); fullRun=true; statistica('partita'); if(/livello=?2|#2/i.test(location.href)){ fullRun=false; startLevel2(); return true; } st='intro'; introT=0; return true; }   // partita completa: vale per la classifica   // ?livello=2 parte dal viale
+  if(st==='title'){ reset(); fullRun=true; statistica('partita'); st='intro'; introT=0; return true; }   // partita completa: vale per la classifica
   if(st==='intro'){ startPlay(); return true; }
   if(st==='intro2'){ if(introT>.8){ st='play2'; startMusic(); } return true; }
   if(st==='intro3'){ if(introT>.8){ st='play3'; startMusic(); } return true; }
@@ -3069,8 +3068,8 @@ cv.addEventListener('pointerdown', e=>{
   }
   if(st==='classifica'){ if(clDa==='attract'){ st='title'; attractT=0; advance(); } else { st='title'; attractT=0; } return; }
   if(st==='nome'){ tapNome(x,y); return; }
-  if(st==='title' && y>=294 && y<=324){ apriClassifica('title'); return; }   // tocco su RECORD/CLASSIFICA
-  if(st==='title' && y>H-28){ if(x>=149){ setMode16(!MODE16); sfx('bonus'); return; } reset(); fullRun=false; if(x<50) startScena12(); else if(x<99) startLevel3(); else startLevel4(); return; }   // tasti LIV 2 / 3 / 4
+  if(st==='title' && y>=305 && y<=331){ apriClassifica('title'); return; }   // tocco su RECORD/CLASSIFICA
+  if(st==='title' && y>H-28 && Math.abs(x-W/2)<30){ setMode16(!MODE16); sfx('bonus'); return; }   // tasto 16BIT
   if(st==='play4'){ if(y<LY){ if(x>W-24) muted=!muted; return; } if(x<W/2) s4.brake=true; else salta4(); return; }
   if(st==='finale'){ if(s4.fineTitoli) startPoesia(); return; }
   if(st==='poesia'){ tocchiPoesia(); return; }
@@ -3101,9 +3100,6 @@ addEventListener('keydown', e=>{
     if(k==='arrowright'||k==='d'){ s2.lane=Math.min(2,s2.lane+1); sfx('move'); e.preventDefault(); }
     return;
   }
-  if(st==='title' && k==='2'){ reset(); startScena12(); return; }
-  if(st==='title' && k==='3'){ reset(); startLevel3(); return; }
-  if(st==='title' && k==='4'){ reset(); startLevel4(); return; }
   if(st==='play4'){
     if(k===' '||k==='arrowup'||k==='w'||k==='arrowright'){ salta4(); e.preventDefault(); }
     if(k==='arrowleft'||k==='arrowdown'||k==='s'){ s4.brake=true; e.preventDefault(); }
