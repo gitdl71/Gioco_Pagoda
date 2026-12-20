@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14121c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Attraversa">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icona-apple-180.png">
+<link rel="icon" type="image/png" href="favicon-32.png">
+<title>Attraversa la via</title>
+<style>
+  html,body{margin:0;height:100%;background:#14121c;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas#gioco{display:block;image-rendering:pixelated}
+</style>
+</head>
+<body>
+<canvas id="gioco" aria-label="Attraversa la via"></canvas>
+<script>
+const PW=48, PH=76;
+const griglia = (h=PH) => Array.from({length:h},()=>Array(PW).fill(null));
+// forme: ogni forma è una funzione (x,y) -> dentro / fuori
+const ell  = (cx,cy,rx,ry) => (x,y) => ((x+.5-cx)/rx)**2 + ((y+.5-cy)/ry)**2 <= 1;
+const poly = P => (x,y) => { const px=x+.5, py=y+.5; let c=false;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){ const [xi,yi]=P[i],[xj,yj]=P[j]; if((yi>py)!==(yj>py) && px<(xj-xi)*(py-yi)/(yj-yi)+xi) c=!c; } return c; };
+const tratto = (pts,r) => (x,y) => { const px=x+.5, py=y+.5;
+  for(let i=0;i<pts.length-1;i++){ const [ax,ay]=pts[i],[bx,by]=pts[i+1], dx=bx-ax, dy=by-ay;
+    const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/((dx*dx+dy*dy)||1)));
+    if((px-ax-t*dx)**2+(py-ay-t*dy)**2 <= r*r) return true; } return false; };
+const oo = (...f) => (x,y) => f.some(g=>g(x,y));
+const ee = (...f) => (x,y) => f.every(g=>g(x,y));
+
+// dipinge una forma: contorno (ol) tutto intorno, poi luce in alto a sinistra (hl),
+// ombra (s1) e ombra profonda (s2) in basso a destra. La luce viene da sinistra, dall'alto.
+function dipingi(g, f, c, contorno=true){
+  const H=g.length, in_ = (x,y) => x>=0 && y>=0 && x<PW && y<H && f(x,y);
+  if(contorno && c.ol) for(let y=0;y<H;y++) for(let x=0;x<PW;x++)
+    if(!in_(x,y) && (in_(x-1,y)||in_(x+1,y)||in_(x,y-1)||in_(x,y+1))) g[y][x]=c.ol;
+  for(let y=0;y<H;y++) for(let x=0;x<PW;x++) if(in_(x,y)){
+    let col=c.b;
+    if(c.s2 && !in_(x+1,y+1)) col=c.s2;
+    else if(c.s1 && (!in_(x+2,y+2) || !in_(x+3,y))) col=c.s1;
+    else if(c.hl && (!in_(x-1,y-1) || !in_(x-1,y))) col=c.hl;
+    g[y][x]=col;
+  }
+}
+function px(g,x,y,c){ if(x>=0&&y>=0&&x<PW&&y<g.length) g[Math.round(y)][Math.round(x)]=c; }
+function timbro(g,x0,y0,righe,mappa){ righe.forEach((r,j)=>[...r].forEach((ch,i)=>{ if(mappa[ch]) px(g,x0+i,y0+j,mappa[ch]); })); }
+
+// tavolozza 16 bit (ogni materiale ha luce, base, ombra, ombra profonda e contorno)
+const P16_PELLE = {hl:'#ffdcbc', b:'#f3c29b', s1:'#dd9a76', s2:'#b9705a', ol:'#6e3a2c'};
+const P16_CAP   = {hl:'#4e342b', b:'#33221e', s1:'#231614', ol:'#0e0707'};
+const P16_MAGLIA= {hl:'#3d3a4a', b:'#27242f', s1:'#1b1922', ol:'#09080c'};
+const P16_JEANS = {hl:'#7b9ad4', b:'#5675b3', s1:'#3f5a91', s2:'#33497a', ol:'#1f2f55'};
+const P16_SCARPE= {hl:'#ffffff', b:'#eeebe3', s1:'#c8c2b4', ol:'#55514a'};
+const P16_SPRITZ= {hl:'#ffc552', b:'#ff8a2a', s1:'#e0601a', ol:'#6a2606'};
+
+function roberta16(posa){
+  const g=griglia(), moio = posa==='moio';
+  // capelli dietro e chignon (che rimbalza nella posa MOIO)
+  dipingi(g, oo(ell(24,19.4,12.4,12), ell(24, moio?5.4:6.6, 4.6,4.4)), P16_CAP);
+  dipingi(g, oo(...[[34.8,16.4],[36,20],[36.4,23.6],[36,27.2],[35.2,30.6]].map(([x,y])=>ell(x,y,1.9,1.9))), P16_CAP);   // treccina
+  // gambe e sneakers
+  dipingi(g, poly([[17.6,48],[23.6,48],[23.3,69],[18.3,69]]), P16_JEANS);
+  dipingi(g, poly([[24.4,48],[30.4,48],[29.7,69],[24.7,69]]), P16_JEANS);
+  dipingi(g, poly([[15,73.6],[15,70.4],[17,68.2],[23.6,68.2],[24.2,69.4],[24.2,73.6]]), P16_SCARPE);
+  dipingi(g, poly([[24.2,73.6],[24.2,69.4],[24.8,68.2],[31,68.2],[33,70.4],[33,73.6]]), P16_SCARPE);
+  // busto: maglietta nera #PAGODA
+  dipingi(g, poly([[15.2,37],[16.2,34],[20,32.8],[28,32.8],[31.8,34],[32.8,37],[33.6,49.6],[24,51.4],[14.4,49.6]]), P16_MAGLIA);
+  // collo
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,33],[24,34],[21.6,33]]), P16_PELLE);
+  // braccio con la mano sul fianco (e il tatuaggio)
+  dipingi(g, tratto([[31.4,35.6],[34.2,40]],2.5), P16_MAGLIA);
+  dipingi(g, tratto([[34.4,40.8],[36.8,43.8],[32.6,48.2]],1.65), P16_PELLE);
+  // braccio con lo spritz: in MOIO lo alza
+  const gx = moio? -1.2 : 0, gy = moio? -6 : 0;
+  dipingi(g, tratto([[16.6,35.6],[14,40.4]],2.5), P16_MAGLIA);
+  dipingi(g, tratto(moio? [[14,40.6],[11.2,43.4],[9,33.4]] : [[14,40.6],[12.4,44.8],[10,39.4]], 1.65), P16_PELLE);
+  // il bicchiere: gambo, coppa arancione, ghiaccio, fetta d'arancia, cannuccia
+  dipingi(g, tratto([[10+gx,36.6+gy],[10+gx,39.4+gy]],.7), {b:'#d8ecf5', ol:'#3a3040'});
+  dipingi(g, poly([[5.4+gx,27.8+gy],[14.6+gx,27.8+gy],[13.8+gx,33+gy],[10+gx,37+gy],[6.2+gx,33+gy]]), P16_SPRITZ);
+  timbro(g, 7+gx, 29.5+gy, ['W..','.Wc','..W'], {W:'#ffffff', c:'#ffe2b0'});
+  for(let k=0;k<6;k++) px(g, 8+gx-k*.4, 27+gy-k, k%2?'#ff6b78':'#e8394a');            // cannuccia sottile
+  dipingi(g, ell(13.6+gx,28.4+gy,2.1,2.1), {hl:'#fff09a', b:'#ffd24a', s1:'#f0a020', ol:'#7a4a06'});
+  // orecchie e viso
+  dipingi(g, ell(13.6,22.4,1.8,2.4), P16_PELLE); dipingi(g, ell(34.4,22.4,1.8,2.4), P16_PELLE);
+  dipingi(g, ell(24,21.4,10.4,10), P16_PELLE);
+  // capelli davanti: tirati indietro, attaccatura ad arco
+  dipingi(g, ee(ell(24,19.4,12.4,12), (x,y)=> y+.5 < 12.4 + 7.8*((x+.5-24)/10.6)**2), P16_CAP);
+  timbro(g, 17, 9, ['..hhhhh','.h.....'], {h:'#5e4034'});                       // riflesso sui capelli
+  // sopracciglia, occhi, guance, naso
+  timbro(g, 18, 16, ['.kkk','k...'], {k:'#2a1a16'}); timbro(g, 27, 16, ['kkk.','...k'], {k:'#2a1a16'});
+  const occhio = moio ? ['kk','Wk','kk'] : ['Wk','kk','kk'];
+  timbro(g, 19, 19, occhio, {k:'#2a1a14', W:'#ffffff'}); timbro(g, 27, 19, occhio, {k:'#2a1a14', W:'#ffffff'});
+  timbro(g, 16, 24, ['bb'], {b:'#f2928a'}); timbro(g, 31, 24, ['bb'], {b:'#f2928a'});
+  px(g, 24, 23, '#d08a68');
+  // bocca: sorrisone, oppure la "O" del MOIO!
+  if(moio) timbro(g, 22, 25, ['.mmm.','mMMMm','mMnMm','.mmm.'], {m:'#5a1420', M:'#8c2333', n:'#e86a7a'});
+  else     timbro(g, 19, 25, ['mmmmmmmmmmm','.mWWWWWWWm.','..mnnnnnm..','...mmmmm...'], {m:'#7a1c2a', W:'#ffffff', n:'#e86a7a'});
+  // collana di perline rosse
+  [[20,33],[21,34],[22.5,34.6],[24,35],[25.5,34.6],[27,34],[28,33]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ff6b72':'#d9283b'));
+  // logo Pagoda sulla maglia (lo stesso del C64) e brillantini
+  timbro(g, 20, 38, ['....W....','..WWWWW..','WWWWWWWWW','...WWW...','.WWWWWWW.'], {W:'#efeaf7'});
+  [[17,45],[30,42],[27,47],[19,40]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ff9ad5':'#ffffff'));
+  // tatuaggio sull'avambraccio
+  px(g,35,44,'#6a4a5e'); px(g,34,45,'#6a4a5e'); px(g,35,46,'#6a4a5e');
+  // jeans: pieghe; sneakers: striscia verde
+  [[19,58],[20,59],[27,60],[28,61],[21,66],[26,66]].forEach(([x,y])=>px(g,x,y,'#3f5a91'));
+  for(let x=17;x<=22;x++) px(g,x,70+(x>19?1:0),'#3f9a5c'); for(let x=26;x<=31;x++) px(g,x,71-(x>28?1:0),'#3f9a5c');
+  return g;
+}
+function tela(g, scala=1){
+  const h=g.length, c=document.createElement('canvas'); c.width=PW; c.height=h;
+  const x=c.getContext('2d');
+  g.forEach((r,j)=>r.forEach((col,i)=>{ if(col){ x.fillStyle=col; x.fillRect(i,j,1,1); } }));
+  if(scala===1) return c;
+  const d=document.createElement('canvas'); d.width=PW*scala; d.height=h*scala;
+  const y=d.getContext('2d'); y.imageSmoothingEnabled=false; y.drawImage(c,0,0,d.width,d.height); return d;
+}
+function figura(dove, el, testo){ const f=document.createElement('figure'); f.append(el); const c=document.createElement('figcaption'); c.textContent=testo; f.append(c); dove.append(f); }
+
+// ============================================================================
+//  NOEMI 16 BIT — 48 x 76. Capelli lunghi ramati, occhialoni neri squadrati,
+//  girocollo nero con ciondolo d'oro, maglia #PAGODA, mano sul fianco, anfibi
+// ============================================================================
+const P16_RAME   = {hl:'#f6b27a', b:'#d98b56', s1:'#b96d3e', s2:'#93512b', ol:'#4a2412'};
+const P16_PELLE2 = {hl:'#ffe8d4', b:'#f6d2b4', s1:'#e2ad8e', s2:'#c58a6c', ol:'#6e3a2c'};
+const P16_ANFIBI = {hl:'#45404c', b:'#2a2730', s1:'#1b191f', ol:'#050406'};
+
+// cornice degli occhiali: rettangolo con gli angoli smussati, bordo superiore più spesso
+function cornice(g,x0,y0,x1,y1,col,spessa=true){
+  for(let x=x0+1;x<x1;x++){ px(g,x,y0,col); if(spessa) px(g,x,y0+1,col); px(g,x,y1,col); }
+  for(let y=y0+1;y<y1;y++){ px(g,x0,y,col); px(g,x1,y,col); }
+}
+
+function noemi16(posa){
+  const g=griglia(), bacio = posa==='bacio';
+  // capelli dietro: lunghi fin sotto le spalle
+  dipingi(g, oo(ell(24,18.4,12.2,11.6), poly([[12,18],[36,18],[37.6,42.4],[34,45],[30.4,44],[24,40],[17.6,44],[14,45],[10.4,42.4]])), P16_RAME);
+  // gambe e anfibi neri con i lacci
+  dipingi(g, poly([[17.6,48],[23.6,48],[23.3,62],[18.3,62]]), P16_JEANS);
+  dipingi(g, poly([[24.4,48],[30.4,48],[29.7,62],[24.7,62]]), P16_JEANS);
+  dipingi(g, poly([[18,59.2],[23.2,59.2],[23.2,68.8],[24,72.8],[15.6,72.8],[14.4,69.6],[18,68.4]]), P16_ANFIBI);
+  dipingi(g, poly([[24.8,59.2],[30,59.2],[30,68.4],[33.6,69.6],[32.4,72.8],[24,72.8],[24.8,68.8]]), P16_ANFIBI);
+  [61,63,65,67].forEach(y=>{ for(let x=19;x<=22;x++) px(g,x,y,'#77707f'); for(let x=26;x<=29;x++) px(g,x,y,'#77707f'); });
+  for(let x=15;x<=23;x++) px(g,x,72,'#5a5562'); for(let x=25;x<=32;x++) px(g,x,72,'#5a5562');   // suola
+  // busto: maglietta nera #PAGODA
+  dipingi(g, poly([[15.2,37],[16.2,34],[20,32.8],[28,32.8],[31.8,34],[32.8,37],[33.6,49.6],[24,51.4],[14.4,49.6]]), P16_MAGLIA);
+  timbro(g, 20, 38, ['....W....','..WWWWW..','WWWWWWWWW','...WWW...','.WWWWWWW.'], {W:'#efeaf7'});
+  [[17,45],[30,42],[28,47],[19,41]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ff9ad5':'#ffffff'));
+  // collo, girocollo nero e ciondolo d'oro
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,33],[24,34],[21.6,33]]), P16_PELLE2);
+  for(let x=21;x<=26;x++) px(g,x,31+(x===21||x===26?0:1),'#121014');
+  timbro(g, 23, 33, ['.y.','yYy','.y.'], {y:'#b8862a', Y:'#ffd65a'});
+  // braccio con la mano sul fianco (braccialetto d'oro)
+  dipingi(g, tratto([[16.4,35.6],[13.6,40]],2.5), P16_MAGLIA);
+  dipingi(g, tratto([[13.6,40.6],[11.2,43.6],[15.6,48.4]],1.65), P16_PELLE2);
+  px(g,12,46,'#ffd65a'); px(g,13,47,'#d9a43a');
+  // viso
+  dipingi(g, ell(24,21,10,9.8), P16_PELLE2);
+  // ciuffo laterale: più basso a sinistra, sale verso destra
+  dipingi(g, poly([[13.4,22.4],[12.6,14],[16,8.8],[24,6.6],[32,8.8],[35.4,14],[34.6,22.4],[33.2,16.6],[28.4,12.6],[25,15.2],[18.4,16.8],[15,19]]), P16_RAME);
+  timbro(g, 19, 8, ['..hhhhhh','.h......','h.......'], {h:'#ffc896'});            // riflesso
+  // ciocche che scendono davanti alle spalle
+  dipingi(g, poly([[13.4,20],[11.4,30.4],[14.4,39.6],[16.6,32],[16,22.8]]), P16_RAME);
+  dipingi(g, poly([[34.6,20],[36.6,30.4],[33.6,39.6],[31.4,32],[32,22.8]]), P16_RAME);
+  // sopracciglia, occhi, occhialoni
+  timbro(g, 18, 16, ['.ccc','c...'], {c:'#a5653a'}); timbro(g, 27, 16, ['ccc.','...c'], {c:'#a5653a'});
+  const occhio = bacio ? ['....','kkkk','....'] : ['Wk','kk','kk'];
+  if(bacio){ timbro(g, 18, 21, ['kkk'], {k:'#3a2a1e'}); timbro(g, 27, 21, ['kkk'], {k:'#3a2a1e'}); }   // occhi chiusi
+  else { timbro(g, 19, 20, occhio, {k:'#3a2a1e', W:'#ffffff'}); timbro(g, 28, 20, occhio, {k:'#3a2a1e', W:'#ffffff'}); }
+  cornice(g, 15, 18, 23, 24, '#111014'); cornice(g, 25, 18, 33, 24, '#111014');
+  px(g,24,19,'#111014');                                                           // ponte
+  px(g,17,20,'#ffffff'); px(g,18,20,'#ffffff'); px(g,27,20,'#ffffff'); px(g,28,20,'#ffffff');   // riflesso sulle lenti
+  timbro(g, 15, 25, ['bb'], {b:'#f2928a'}); timbro(g, 32, 25, ['bb'], {b:'#f2928a'});
+  px(g, 24, 25, '#d49a7c');
+  // bocca: sorrisetto, oppure la boccuccia a bacio con il cuoricino
+  if(bacio){
+    timbro(g, 22, 27, ['.pp.','pPPp','.pp.'], {p:'#b8304f', P:'#e2557a'});
+    timbro(g, 38, 9, ['.rr.rr.','rWrrrrr','rrrrrrr','.rrrrr.','..rrr..','...r...'], {r:'#ff4f7a', W:'#ffd0dc'});
+  } else timbro(g, 21, 27, ['m....m','.mmmm.'], {m:'#8c2333'});
+  // braccio lungo il fianco
+  dipingi(g, tratto([[31.6,35.6],[34,40]],2.5), P16_MAGLIA);
+  dipingi(g, tratto([[34,40.6],[34.8,45.2],[34,49]],1.65), P16_PELLE2);
+  return g;
+}
+
+// ============================================================================
+//  NINA 16 BIT — 48 x 48. Labrador cioccolato seduta, occhi ambra, lingua fuori
+// ============================================================================
+const P16_CIOCC   = {hl:'#7e4d35', b:'#5c3424', s1:'#4a2a1d', s2:'#3a2016', ol:'#1a0c07'};
+const P16_CIOCC_D = {hl:'#5a3424', b:'#43251a', s1:'#341c14', ol:'#1a0c07'};
+const P16_CIOCC_L = {hl:'#b07a58', b:'#8c5a3e', s1:'#70462f', ol:'#1a0c07'};
+const P16_LINGUA  = {hl:'#ffa8b4', b:'#ec7b8c', s1:'#cf5d70', ol:'#4a1520'};
+
+function nina16(posa){
+  const g=griglia(48), felice = posa==='felice';
+  // coda: in "felice" si alza (ruota intorno all'attaccatura)
+  const ruota = ([x,y]) => { if(!felice) return [x,y]; const a=-28*Math.PI/180, dx=x-32, dy=y-41.6;
+    return [32+dx*Math.cos(a)-dy*Math.sin(a), 41.6+dx*Math.sin(a)+dy*Math.cos(a)]; };
+  dipingi(g, tratto([[32,41.6],[37,41.2],[40.8,39.2],[43.2,36]].map(ruota),1.7), P16_CIOCC);
+  // zampe posteriori, corpo seduto, petto più chiaro
+  dipingi(g, ell(15.2,40.8,6,5.2), P16_CIOCC_D); dipingi(g, ell(32.8,40.8,6,5.2), P16_CIOCC_D);
+  dipingi(g, poly([[13.6,45.2],[12.6,36],[14,29],[18.4,23.2],[29.6,23.2],[34,29],[35.4,36],[34.4,45.2]]), P16_CIOCC);
+  dipingi(g, ell(24,32,4.6,5.8), {b:'#6e4230', hl:'#7e4d35'}, false);
+  // zampe anteriori e piedi
+  dipingi(g, tratto([[20.8,33.4],[20.8,43]],2.3), P16_CIOCC); dipingi(g, tratto([[27.2,33.4],[27.2,43]],2.3), P16_CIOCC);
+  dipingi(g, ell(20.6,44.8,3.2,1.8), P16_CIOCC_L); dipingi(g, ell(27.4,44.8,3.2,1.8), P16_CIOCC_L);
+  [19,21,26,28].forEach(x=>px(g,x,45,'#1a0c07'));
+  // orecchie a pendaglio
+  const orL = [[16,9.6],[11.6,11.6],[9.6,17.6],[10,21.6],[13.6,24],[16,20.8],[16.8,15.2]];
+  dipingi(g, poly(orL), P16_CIOCC_D); dipingi(g, poly(orL.map(([x,y])=>[48-x,y])), P16_CIOCC_D);
+  // testa
+  dipingi(g, ell(24,15.2,9.6,8.8), P16_CIOCC);
+  timbro(g, 18, 8, ['..hhhh','.h....'], {h:'#9a6447'});                            // riflesso sul pelo
+  timbro(g, 18, 11, ['.ddd','d...'], {d:'#2e170e'}); timbro(g, 26, 11, ['ddd.','...d'], {d:'#2e170e'});
+  // occhi ambra (in "felice" socchiusi dalla contentezza)
+  if(felice){ timbro(g, 18, 14, ['.oo.','o..o'], {o:'#1a0c07'}); timbro(g, 26, 14, ['.oo.','o..o'], {o:'#1a0c07'}); }
+  else { const oc=['.oo.','oaWo','oaKo','.oo.'], m={o:'#1a0c07', a:'#f0b040', W:'#ffffff', K:'#1d0f08'};
+    timbro(g, 18, 13, oc, m); timbro(g, 26, 13, oc, m); }
+  // muso, lingua, bocca e naso
+  dipingi(g, ell(24,20.8,5.6,4), P16_CIOCC_L);
+  const ly = y => felice ? 22.4+(y-22.4)*1.35 : y;
+  dipingi(g, poly([[22,22.4],[21.8,ly(26)],[24,ly(28.4)],[26.2,ly(26)],[26,22.4]]), P16_LINGUA);
+  for(let y=23;y<ly(27);y++) px(g,24,y,'#c9566a');
+  timbro(g, 20, 21, ['k.......k','.kk.k.kk.','...k.k...'], {k:'#1a0c07'});
+  dipingi(g, ell(24,18.8,2.4,1.7), {b:'#26130c', s1:'#1a0c07', ol:'#120804'});
+  px(g, 23, 18, '#8a6a5c');
+  return g;
+}
+
+// ============================================================================
+//  PEZZI COMUNI PER GLI ALTRI PERSONAGGI
+// ============================================================================
+const P16_GRIGIO  = {hl:'#eeeef2', b:'#c2c2ca', s1:'#9a9aa4', ol:'#4a4a52'};
+const P16_ABBR    = {hl:'#f0bf94', b:'#d9a070', s1:'#bb8052', s2:'#9a6440', ol:'#5a3020'};
+const P16_CUOIO   = {hl:'#a8724a', b:'#7f5034', s1:'#5e3a24', ol:'#2a160a'};
+const P16_SCURE   = {hl:'#6a6a74', b:'#46464f', s1:'#34343b', ol:'#121216'};
+const P16_ROSSO   = {hl:'#ff7a6a', b:'#d9302a', s1:'#a8201c', ol:'#4a0a08'};
+const P16_ACCIAIO = {hl:'#f0f2f6', b:'#b8bec8', s1:'#8a929e', ol:'#3a3f48'};
+const P16_ORO     = ['#ffd65a','#c8922a'];
+// ruota una lista di punti di "gradi" intorno a (cx,cy)
+const ruotaPunti = (cx,cy,gradi) => P => P.map(([x,y])=>{ const a=gradi*Math.PI/180, dx=x-cx, dy=y-cy;
+  return [cx+dx*Math.cos(a)-dy*Math.sin(a), cy+dx*Math.sin(a)+dy*Math.cos(a)]; });
+// gambe di jeans e sneakers (le stesse di Roberta), con il colore delle scarpe a scelta
+function gambeJeans(g, scarpe, jeans=P16_JEANS){
+  dipingi(g, poly([[17.6,48],[23.6,48],[23.3,69],[18.3,69]]), jeans);
+  dipingi(g, poly([[24.4,48],[30.4,48],[29.7,69],[24.7,69]]), jeans);
+  dipingi(g, poly([[15,73.6],[15,70.4],[17,68.2],[23.6,68.2],[24.2,69.4],[24.2,73.6]]), scarpe);
+  dipingi(g, poly([[24.2,73.6],[24.2,69.4],[24.8,68.2],[31,68.2],[33,70.4],[33,73.6]]), scarpe);
+  [[19,58],[20,59],[27,60],[28,61]].forEach(([x,y])=>px(g,x,y,jeans.s1));
+}
+// ricolora a chiazze (2x2) i pixel di certi colori: per il mimetico e i quadretti
+function chiazze(g, y0, y1, colori, scegli){
+  for(let y=y0;y<=y1;y++) for(let x=0;x<PW;x++) if(colori.includes(g[y][x])){ const c=scegli(x>>1,y>>1,x,y); if(c) g[y][x]=c; }
+}
+
+// ============================================================================
+//  MONICA 16 BIT — ricci voluminosi castani con fili grigi, occhialoni,
+//  orecchini a cerchio, in dirndl, con il tagliere di salame e formaggio
+// ============================================================================
+const P16_RICCI = {hl:'#8e5e3c', b:'#6a4228', s1:'#52321e', s2:'#3e2416', ol:'#1e0f08'};
+const P16_BIANCO= {hl:'#ffffff', b:'#eeeae2', s1:'#cfc8ba', ol:'#5a554c'};
+const P16_VERDE = {hl:'#6fcf73', b:'#3f9a4a', s1:'#2e7a38', s2:'#24622c', ol:'#143a1a'};
+const P16_LEGNO = {hl:'#e8b070', b:'#c88a4c', s1:'#a06a36', ol:'#4a2a12'};
+
+function monica16(posa){
+  const g=griglia(), contenta = posa==='contenta', su = contenta ? -1.2 : 0;   // i ricci rimbalzano
+  // ricci: una nuvola di cerchi intorno alla testa, fino alle spalle
+  const ricci = [ell(24,20+su,13,12)];
+  for(let k=0;k<14;k++){ const a=Math.PI*(0.75+k*1.5/13), r=13.2;
+    ricci.push(ell(24+Math.cos(a)*r*1.02, 20+su+Math.sin(a)*r*0.95, 3.3, 3.3)); }
+  ricci.push(ell(13.4,30,3.4,3.6), ell(34.6,30,3.4,3.6));
+  dipingi(g, oo(...ricci), P16_RICCI);
+  // gambe, calzettoni bianchi, scarpe
+  dipingi(g, tratto([[20.6,60],[20.6,68]],1.9), P16_PELLE); dipingi(g, tratto([[27.4,60],[27.4,68]],1.9), P16_PELLE);
+  dipingi(g, tratto([[20.6,64.6],[20.6,69.4]],2.1), P16_BIANCO); dipingi(g, tratto([[27.4,64.6],[27.4,69.4]],2.1), P16_BIANCO);
+  dipingi(g, ell(19.8,71.6,3.6,2.1), P16_SCURE); dipingi(g, ell(28.2,71.6,3.6,2.1), P16_SCURE);
+  // gonna a quadretti rossi e bianchi, grembiule verde con l'orlo di pizzo
+  dipingi(g, poly([[14.6,48],[33.4,48],[36.4,62.4],[11.6,62.4]]), P16_ROSSO);
+  chiazze(g, 48, 63, [P16_ROSSO.b, P16_ROSSO.hl], (i,j)=> (i+j)%2 ? '#f4ece4' : null);
+  dipingi(g, poly([[17.4,48],[30.6,48],[31.8,60],[16.2,60]]), P16_VERDE);
+  for(let x=17;x<=31;x++) px(g,x,61, x%2?'#ffffff':'#e4ddd0');
+  // busto: camicetta bianca, corpetto verde con i lacci
+  dipingi(g, poly([[15.2,37],[16.2,34],[20,32.8],[28,32.8],[31.8,34],[32.8,37],[33.4,49],[14.6,49]]), P16_BIANCO);
+  dipingi(g, poly([[18.4,36],[29.6,36],[29,49],[19,49]]), P16_VERDE);
+  for(let y=37;y<=46;y+=2){ px(g,23,y,'#ffffff'); px(g,25,y,'#ffffff'); px(g,24,y+1,'#ffffff'); }
+  dipingi(g, ell(15.6,35.4,3.8,3), P16_BIANCO); dipingi(g, ell(32.4,35.4,3.8,3), P16_BIANCO);      // maniche a sbuffo
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,33],[24,34.6],[21.6,33]]), P16_PELLE);
+  // avambracci verso il tagliere
+  dipingi(g, tratto([[14.6,38],[12.8,42.4],[12.8,45.6]],1.7), P16_PELLE);
+  dipingi(g, tratto([[33.4,38],[35.2,42.4],[35.2,45.6]],1.7), P16_PELLE);
+  // il tagliere: salame a fette e uno spicchio di formaggio
+  dipingi(g, poly([[10.6,45.4],[37.4,45.4],[37.4,49],[10.6,49]]), P16_LEGNO);
+  [[16,44.2],[19.6,44.2],[17.8,42.4]].forEach(([x,y])=>dipingi(g, ell(x,y,1.9,1.7), {hl:'#e04a58', b:'#b8303a', s1:'#8e2230', ol:'#3a0a10'}));
+  [[16,44],[19,44],[18,42],[20,44]].forEach(([x,y])=>px(g,x,y,'#ffe4e4'));
+  dipingi(g, poly([[25,45.2],[32.6,45.2],[32.6,42.6],[27,41.6]]), {hl:'#fff09a', b:'#ffd24a', s1:'#e8aa28', ol:'#7a4a06'});
+  px(g,29,44,'#e8aa28'); px(g,31,43,'#e8aa28');
+  dipingi(g, ell(12.6,47.2,1.9,1.9), P16_PELLE); dipingi(g, ell(35.4,47.2,1.9,1.9), P16_PELLE);
+  // viso
+  dipingi(g, ell(24,21.4,9.6,9.6), P16_PELLE);
+  // frangia di ricci sulla fronte
+  dipingi(g, oo(ell(16.6,13.6+su,3.4,3.4), ell(20.6,12+su,3.4,3.2), ell(25,11.6+su,3.4,3.2), ell(29.4,12.4+su,3.4,3.2), ell(32.4,15+su,2.8,3)), P16_RICCI);
+  // ricciolini e fili grigi
+  [[12,17],[35,21],[14,27],[33,28],[18,9],[29,9],[11,23],[37,25]].forEach(([x,y],i)=>{
+    const c = i%3===0 ? '#b9b2ae' : '#9a6a46'; px(g,x,y+su,c); px(g,x+1,y-1+su,c); });
+  // occhialoni, occhi, orecchini a cerchio
+  timbro(g, 18, 17, ['.ccc','c...'], {c:'#3e2416'}); timbro(g, 27, 17, ['ccc.','...c'], {c:'#3e2416'});
+  if(contenta){ timbro(g, 18, 21, ['.kk.','k..k'], {k:'#2a1a14'}); timbro(g, 27, 21, ['.kk.','k..k'], {k:'#2a1a14'}); }
+  else { timbro(g, 19, 20, ['Wk','kk','kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 28, 20, ['Wk','kk','kk'], {k:'#2a1a14', W:'#ffffff'}); }
+  cornice(g, 15, 18, 23, 24, '#5a2418'); cornice(g, 25, 18, 33, 24, '#5a2418'); px(g,24,19,'#5a2418');
+  px(g,17,20,'#ffffff'); px(g,27,20,'#ffffff');
+  timbro(g, 12, 25, ['.y.','y.y','y.y','.y.'], {y:P16_ORO[0]}); timbro(g, 34, 25, ['.y.','y.y','y.y','.y.'], {y:P16_ORO[0]});
+  timbro(g, 15, 25, ['bb'], {b:'#f2928a'}); timbro(g, 32, 25, ['bb'], {b:'#f2928a'});
+  px(g, 24, 24, '#d08a68');
+  if(contenta) timbro(g, 20, 26, ['mmmmmmmm','mWWWWWWm','.mnnnnm.','..mmmm..'], {m:'#8c1c30', W:'#ffffff', n:'#e86a7a'});
+  else         timbro(g, 20, 27, ['m......m','.mmmmmm.'], {m:'#a8243a'});
+  return g;
+}
+
+// ============================================================================
+//  RAMBO 16 BIT — testa pelata lucida con i capelli grigi ai lati, occhiali,
+//  guance rosse, maglione verde-grigio con le toppe, pantaloni mimetici, scarponi
+// ============================================================================
+const P16_MAGLIONE  = {hl:'#a3ab8e', b:'#7f8a6c', s1:'#646e54', s2:'#4f5843', ol:'#252a1d'};
+const P16_TOPPA     = {hl:'#9a6c48', b:'#7a5236', s1:'#5e3e28'};
+const P16_MIMETICO  = {hl:'#8aa060', b:'#6a8048', s1:'#54683a', s2:'#43542f', ol:'#22301a'};
+const P16_SCARPONI  = {hl:'#6a5442', b:'#4a3a2c', s1:'#33281e', ol:'#140e08'};
+
+function rambo16(posa){
+  const g=griglia(), pugno = posa==='pugno';
+  // pantaloni mimetici e scarponi con la suola verde
+  dipingi(g, poly([[17,48],[23.6,48],[23.3,66],[17.8,66]]), P16_MIMETICO);
+  dipingi(g, poly([[24.4,48],[31,48],[30.2,66],[24.7,66]]), P16_MIMETICO);
+  chiazze(g, 48, 66, Object.values(P16_MIMETICO).slice(0,4), (i,j)=>{ const h=(i*7+j*13)%9; return h<2 ? '#5a4a30' : h===4 ? '#3a4a28' : null; });
+  dipingi(g, poly([[14.6,73],[14.6,69.4],[17.2,64.6],[23.6,64.6],[24,73]]), P16_SCARPONI);
+  dipingi(g, poly([[24,73],[24.4,64.6],[30.8,64.6],[33.4,69.4],[33.4,73]]), P16_SCARPONI);
+  for(let x=15;x<=33;x++) if(x!==24) px(g,x,73, x%2?'#4caf50':'#3a8a3e');
+  [66,68].forEach(y=>{ px(g,20,y,'#8a7a66'); px(g,21,y,'#8a7a66'); px(g,27,y,'#8a7a66'); px(g,28,y,'#8a7a66'); });
+  // maglione largo, con il collo a costine
+  dipingi(g, poly([[13,37],[14.6,33.6],[19,32.4],[29,32.4],[33.4,33.6],[35,37],[34.6,50],[24,51.4],[13.4,50]]), P16_MAGLIONE);
+  for(let x=15;x<=33;x+=2) px(g,x,49,'#646e54');
+  dipingi(g, ell(16.6,34.6,3.2,1.8), P16_TOPPA, false); dipingi(g, ell(31.4,34.6,3.2,1.8), P16_TOPPA, false);   // toppe sulle spalle
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,32],[24,33],[21.6,32]]), P16_PELLE);
+  for(let x=20;x<=28;x++) px(g,x,33, x%2?'#a3ab8e':'#7f8a6c');
+  // braccio sinistro lungo il fianco, con la toppa al gomito
+  dipingi(g, tratto([[15,35.6],[12.8,42],[12.8,46]],2.6), P16_MAGLIONE);
+  dipingi(g, ell(12.8,42,1.9,1.6), P16_TOPPA, false);
+  dipingi(g, ell(12.8,48.4,2.2,2.2), P16_PELLE);
+  // braccio destro: giù, oppure il pugno alzato "CI PENSO IO!"
+  if(pugno){
+    dipingi(g, tratto([[33,35.6],[38.4,33],[39.6,26]],2.6), P16_MAGLIONE);
+    dipingi(g, ell(38.6,32.6,1.8,1.6), P16_TOPPA, false);
+    dipingi(g, ell(39.6,22.4,2.9,2.8), P16_PELLE);
+    timbro(g, 38, 20, ['k.k.k'], {k:'#b9705a'});
+  } else {
+    dipingi(g, tratto([[33,35.6],[35.2,42],[35.2,46]],2.6), P16_MAGLIONE);
+    dipingi(g, ell(35.2,42,1.9,1.6), P16_TOPPA, false);
+    dipingi(g, ell(35.2,48.4,2.2,2.2), P16_PELLE);
+  }
+  // testa pelata, orecchie, capelli grigi ai lati
+  dipingi(g, ell(13.6,22.6,1.9,2.6), P16_PELLE); dipingi(g, ell(34.4,22.6,1.9,2.6), P16_PELLE);
+  dipingi(g, ell(24,20.4,10.2,10.6), P16_PELLE);
+  dipingi(g, ell(14.6,20.6,2.4,4.4), P16_GRIGIO); dipingi(g, ell(33.4,20.6,2.4,4.4), P16_GRIGIO);
+  timbro(g, 18, 12, ['.WWW','W...','W...'], {W:'#fff2e4'});                         // la pelata lucida
+  // sopracciglia, occhiali, occhi, guance rosse, naso
+  timbro(g, 17, 17, ['.ggg.','g...g'], {g:'#8a8a94'}); timbro(g, 26, 17, ['.ggg.','g...g'], {g:'#8a8a94'});
+  timbro(g, 19, 20, ['Wk','kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 28, 20, ['Wk','kk'], {k:'#2a1a14', W:'#ffffff'});
+  cornice(g, 16, 19, 22, 23, '#3a3a42', false); cornice(g, 26, 19, 32, 23, '#3a3a42', false);
+  px(g,23,20,'#3a3a42'); px(g,24,20,'#3a3a42'); px(g,25,20,'#3a3a42'); px(g,15,20,'#3a3a42'); px(g,33,20,'#3a3a42');
+  timbro(g, 15, 24, ['rr','rr'], {r:'#e8705e'}); timbro(g, 31, 24, ['rr','rr'], {r:'#e8705e'});
+  timbro(g, 23, 23, ['.n','nn'], {n:'#c88060'});
+  if(pugno) timbro(g, 20, 26, ['mmmmmmmmm','mWWWWWWWm','.mnnnnnm.','..mmmmm..'], {m:'#6a1a1a', W:'#ffffff', n:'#e06070'});
+  else      timbro(g, 21, 27, ['m.....m','.mmmmm.'], {m:'#7a2a22'});
+  return g;
+}
+
+// ============================================================================
+//  VALENTINI 16 BIT — capelli grigi tirati indietro, abbronzato, camicia azzurra
+//  aperta con la catenina d'oro, pancia da bevitore, chiave a pappagallo
+// ============================================================================
+const P16_CAMICIA = {hl:'#d4eefa', b:'#a2d2ec', s1:'#7ab2d2', s2:'#5a92b4', ol:'#284860'};
+
+function valentini16(posa){
+  const g=griglia(), furbo = posa==='sorrisetto';
+  // jeans e scarpe di cuoio
+  dipingi(g, poly([[18.2,49],[23.6,49],[23.4,69],[18.8,69]]), P16_JEANS);
+  dipingi(g, poly([[24.4,49],[29.8,49],[29.2,69],[24.6,69]]), P16_JEANS);
+  [[20,58],[21,59],[27,61],[28,62]].forEach(([x,y])=>px(g,x,y,P16_JEANS.s1));
+  dipingi(g, poly([[15.4,73.6],[15.4,70.6],[17.6,68.4],[23.6,68.4],[24,73.6]]), P16_CUOIO);
+  dipingi(g, poly([[24,73.6],[24.4,68.4],[30.4,68.4],[32.6,70.6],[32.6,73.6]]), P16_CUOIO);
+  // camicia azzurra con la pancia
+  dipingi(g, oo(poly([[13,37],[14.6,33.4],[19,32.4],[29,32.4],[33.4,33.4],[35,37],[34,46],[24,48],[14,46]]), ell(24,42.6,11.2,7.6)), P16_CAMICIA);
+  // cintura nera con la fibbia d'oro, sotto la pancia
+  for(let x=17;x<=31;x++){ px(g,x,50,'#16141a'); px(g,x,51,'#24222a'); }
+  timbro(g, 23, 50, ['yy','yy'], {y:P16_ORO[0]});
+  // collo, scollo a V con il petto e la catenina d'oro
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,32],[24,33],[21.6,32]]), P16_ABBR);
+  dipingi(g, poly([[20.6,32.6],[27.4,32.6],[24,40.6]]), P16_ABBR, false);
+  dipingi(g, poly([[18.4,32.4],[21.4,32.4],[23.4,38.4],[20.6,35.6]]), {b:'#e6f6fe', s1:'#b8dcf0', ol:'#284860'});
+  dipingi(g, poly([[29.6,32.4],[26.6,32.4],[24.6,38.4],[27.4,35.6]]), {b:'#e6f6fe', s1:'#b8dcf0', ol:'#284860'});
+  [[21,33],[22,34],[22,35],[23,36],[24,37],[25,36],[26,35],[26,34],[27,33]].forEach(([x,y],i)=>px(g,x,y,P16_ORO[i%2]));
+  timbro(g, 23, 38, ['.y.','yYy'], {y:P16_ORO[1], Y:P16_ORO[0]});
+  [[24,42],[24,45],[24,48]].forEach(([x,y])=>px(g,x,y,'#f4fbff'));
+  px(g,28,44,P16_CAMICIA.s1); px(g,29,45,P16_CAMICIA.s1);                            // piega sulla pancia
+  // braccio sinistro: manica corta, avambraccio abbronzato
+  dipingi(g, tratto([[14.8,35.4],[12.4,40]],2.7), P16_CAMICIA);
+  dipingi(g, tratto([[12.4,40.8],[11.6,45.4],[12.2,48]],1.8), P16_ABBR);
+  dipingi(g, ell(12.4,49.2,2.1,2.1), P16_ABBR);
+  // braccio destro con la chiave a pappagallo (nel sorrisetto dondola)
+  dipingi(g, tratto([[33.2,35.4],[35.6,40]],2.7), P16_CAMICIA);
+  dipingi(g, tratto([[35.6,40.8],[36.4,45.4],[36,47.6]],1.8), P16_ABBR);
+  const giro = ruotaPunti(36.4,48.6, furbo ? 20 : 0);
+  dipingi(g, oo(tratto(giro([[37.2,57],[37.8,61.2]]),1.7), tratto(giro([[37.8,61.4],[40.8,61.8]]),1.25), tratto(giro([[38,58.2],[40.6,58]]),1.15)), P16_ACCIAIO);
+  dipingi(g, tratto(giro([[36.6,46],[37.2,57]]),1.3), P16_ROSSO);
+  dipingi(g, ell(36.2,48.6,2.2,2.2), P16_ABBR);
+  // testa: orecchie, viso abbronzato, capelli grigi tirati indietro
+  dipingi(g, ell(13.8,22.4,1.9,2.5), P16_ABBR); dipingi(g, ell(34.2,22.4,1.9,2.5), P16_ABBR);
+  dipingi(g, ell(24,21,9.8,10), P16_ABBR);
+  dipingi(g, ee(ell(24,19.6,11,11.4), (x,y)=> y+.5 < 13 + 8*((x+.5-24)/10.4)**4 ), P16_GRIGIO);
+  [[17,10],[18,10],[20,9],[21,9],[22,9],[26,9],[27,9],[29,10],[30,10],[19,12],[20,12],[28,12],[15,15],[16,14],[32,14],[33,15]].forEach(([x,y])=>px(g,x,y,'#8e8e98'));   // pettinati all'indietro
+  // sopracciglia, occhi, naso, bocca
+  timbro(g, 18, 16, ['gggg'], {g:'#7a7a84'}); timbro(g, 26, 16, ['gggg'], {g:'#7a7a84'});
+  timbro(g, 19, 19, ['kk','Wk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 27, 19, ['kk','Wk'], {k:'#2a1a14', W:'#ffffff'});
+  timbro(g, 23, 21, ['n.','n.','nn'], {n:'#b07050'});
+  if(furbo) timbro(g, 21, 26, ['m....m','mWWWWm','.mmmm.'], {m:'#6a2a1e', W:'#ffffff'});
+  else      timbro(g, 21, 26, ['......','mmmmmm'], {m:'#7a3a2a'});
+  px(g,16,24,'#c07a58'); px(g,31,24,'#c07a58');                                   // segni del sole
+  return g;
+}
+
+// ============================================================================
+//  GIOMETTI 16 BIT — capelli castano scuro spettinati, sorrisone con le rughette,
+//  camicia bordeaux, pollice in su; nella posa "ALT!" palmo aperto e faccia seria
+// ============================================================================
+const P16_SPETT   = {hl:'#6e4734', b:'#4a2e20', s1:'#352016', ol:'#140a06'};
+const P16_BORDEAUX= {hl:'#bc4654', b:'#8c2333', s1:'#6e1a28', s2:'#55121e', ol:'#2a060c'};
+
+function giometti16(posa){
+  const g=griglia(), alt = posa==='alt';
+  gambeJeans(g, P16_SCURE);
+  // camicia bordeaux con il taschino
+  dipingi(g, poly([[14,37],[15.4,33.6],[19.6,32.6],[28.4,32.6],[32.6,33.6],[34,37],[34,50],[24,51.4],[14,50]]), P16_BORDEAUX);
+  dipingi(g, poly([[21.4,27],[26.6,27],[26.4,32],[24,33],[21.6,32]]), P16_PELLE);
+  dipingi(g, poly([[21.6,32.6],[26.4,32.6],[24,36.4]]), P16_PELLE, false);
+  dipingi(g, poly([[19,32.4],[22,32.4],[23.4,36],[20.4,35]]), {b:'#a83242', s1:'#8c2333', ol:'#2a060c'});
+  dipingi(g, poly([[29,32.4],[26,32.4],[24.6,36],[27.6,35]]), {b:'#a83242', s1:'#8c2333', ol:'#2a060c'});
+  [[24,39],[24,42],[24,45],[24,48]].forEach(([x,y])=>px(g,x,y,'#f0d0d4'));
+  timbro(g, 27, 38, ['ssss','s..s','ssss'], {s:'#5a1420'});
+  // braccio destro lungo il fianco
+  dipingi(g, tratto([[33,35.6],[35.2,41.4],[35.2,46]],2.5), P16_BORDEAUX);
+  dipingi(g, ell(35.2,48.2,2.2,2.2), P16_PELLE);
+  // braccio sinistro alzato: pollice in su, oppure palmo aperto "ALT!"
+  dipingi(g, tratto([[15,35.6],[10.6,32.6],[9.6,26.4]],2.5), P16_BORDEAUX);
+  for(let x=8;x<=11;x++) px(g,x,26,'#e8c8cc');                                       // polsino
+  if(alt){
+    dipingi(g, oo(ell(9.6,20.8,2.9,3.6), tratto([[7.2,22],[5.6,19.4]],1.05)), P16_PELLE);
+    [[8,17],[8,18],[10,17],[10,18]].forEach(([x,y])=>px(g,x,y,'#c58a6c'));
+  } else {
+    dipingi(g, oo(ell(9.6,22.6,2.5,2.4), tratto([[9.2,20.4],[9.2,17.2]],1.15)), P16_PELLE);
+    [[11,22],[11,24]].forEach(([x,y])=>px(g,x,y,'#c58a6c'));
+  }
+  // testa e capelli spettinati
+  const capelli = oo(ell(24,17,11.2,9), tratto([[16.4,12],[14.6,9.4]],2.4), tratto([[20.6,9.6],[19.8,6.8]],2.4),
+                     tratto([[25.6,9.2],[26.8,6.6]],2.4), tratto([[30.2,10.8],[32.2,8.6]],2.3));
+  dipingi(g, capelli, P16_SPETT);
+  dipingi(g, ell(13.6,22.6,1.9,2.6), P16_PELLE); dipingi(g, ell(34.4,22.6,1.9,2.6), P16_PELLE);
+  dipingi(g, ell(24,21.6,10,9.6), P16_PELLE);
+  dipingi(g, ee(capelli, (x,y)=> y+.5 < 14.6 + 1.6*Math.sin((x+.5)*1.25)), P16_SPETT);
+  timbro(g, 18, 8, ['.hh','h..'], {h:'#7e5440'}); timbro(g, 27, 8, ['hh.','..h'], {h:'#7e5440'});
+  // sopracciglia e occhi: sorriso con le rughette, oppure serio e aggrottato
+  if(alt){
+    timbro(g, 17, 16, ['kk..','..kk'], {k:'#2e1a12'}); timbro(g, 27, 16, ['..kk','kk..'], {k:'#2e1a12'});
+    timbro(g, 19, 19, ['Wk','kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 27, 19, ['kW','kk'], {k:'#2a1a14', W:'#ffffff'});
+    timbro(g, 21, 26, ['mmmmmm'], {m:'#6a1a1a'});
+  } else {
+    timbro(g, 18, 16, ['.kkk','k...'], {k:'#2e1a12'}); timbro(g, 27, 16, ['kkk.','...k'], {k:'#2e1a12'});
+    timbro(g, 18, 20, ['.kk.','k..k'], {k:'#2a1a14'}); timbro(g, 27, 20, ['.kk.','k..k'], {k:'#2a1a14'});
+    timbro(g, 15, 20, ['r','.','r'], {r:'#c08060'}); timbro(g, 32, 20, ['r','.','r'], {r:'#c08060'});   // rughette
+    timbro(g, 19, 25, ['mmmmmmmmmm','mWWWWWWWWm','.mnnnnnnm.','..mmmmmm..'], {m:'#6a1a1a', W:'#ffffff', n:'#e06070'});
+  }
+  timbro(g, 23, 22, ['.n','nn'], {n:'#d08a68'});
+  return g;
+}
+
+// ============================================================================
+//  PAGINA: per ognuno normale, posa, animata; poi il confronto
+// ============================================================================
+const PF_OLIVA  = {hl:'#f2c8a0', b:'#dca67a', s1:'#c0885c', s2:'#9e6a44', ol:'#5a3422'};
+const PF_ROSA   = {hl:'#ffe6da', b:'#f7cdb8', s1:'#e6aa92', s2:'#cc8c76', ol:'#7a4234'};
+const PF_RUBIC  = {hl:'#f6b89e', b:'#e2967c', s1:'#c67a62', s2:'#a65e4a', ol:'#5a2a20'};
+const PF_MONICA = {hl:'#e8b892', b:'#cc9670', s1:'#b07a56', s2:'#8e5e40', ol:'#4e2c1a'};
+const PF_NERI   = {hl:'#4a3630', b:'#2e211e', s1:'#1e1614', ol:'#0a0606'};
+const PF_JEANSC = {hl:'#a2bfe6', b:'#7c9ecc', s1:'#6082b2', s2:'#4e6c98', ol:'#26385a'};
+const PF_MIELE  = {hl:'#cfa26a', b:'#a87a48', s1:'#8a6036', s2:'#6e4a2a', ol:'#3a2412'};
+
+// ---------------------------------------------------------------- ROBERTA
+function robertaF(posa){
+  const g=griglia(), moio = posa==='moio';
+  // chignon alto dietro la testa
+  dipingi(g, ell(24, moio?6:7, 3.8,3.2), PF_NERI);
+  // gambe: jeans chiari un po' larghi, sneakers bianche e grigie
+  dipingi(g, poly([[17.4,48],[23.6,48],[23.6,69],[17.8,69]]), PF_JEANSC);
+  dipingi(g, poly([[24.4,48],[30.6,48],[30.2,69],[24.4,69]]), PF_JEANSC);
+  [[19,57],[20,58],[28,60],[27,61],[21,65],[26,65]].forEach(([x,y])=>px(g,x,y,PF_JEANSC.s1));
+  dipingi(g, poly([[15,73.6],[15,70.4],[17,68.2],[23.6,68.2],[24.2,69.4],[24.2,73.6]]), P16_SCARPE);
+  dipingi(g, poly([[24.2,73.6],[24.2,69.4],[24.8,68.2],[31,68.2],[33,70.4],[33,73.6]]), P16_SCARPE);
+  timbro(g, 17, 69, ['ggg..','.gggg'], {g:'#8e9a8c'}); timbro(g, 26, 69, ['..ggg','gggg.'], {g:'#8e9a8c'});
+  for(let x=15;x<=33;x++) if(x!==24) px(g,x,73,'#9a958a');
+  // maglietta nera, magra
+  dipingi(g, poly([[15.6,37],[16.6,34],[20,32.8],[28,32.8],[31.4,34],[32.4,37],[33,49.6],[24,51],[15,49.6]]), P16_MAGLIA);
+  dipingi(g, poly([[21.4,26],[26.6,26],[26.4,33],[24,34],[21.6,33]]), PF_OLIVA);
+  timbro(g, 20, 38, ['....W....','..WWWWW..','WWWWWWWWW','...WWW...','.WWWWWWW.'], {W:'#d8d8e2'});
+  [[21,39],[26,40],[23,42],[18,45],[29,43],[27,47]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ffffff':'#b8bcc8'));   // brillantini
+  // mano sul fianco con il tatuaggio sull'avambraccio
+  dipingi(g, tratto([[31,35.6],[33.8,40]],2.3), P16_MAGLIA);
+  dipingi(g, tratto([[34,40.8],[36.4,43.8],[32.4,48.2]],1.5), PF_OLIVA);
+  px(g,35,43,'#5a3a4a'); px(g,34,44,'#5a3a4a'); px(g,35,45,'#5a3a4a');
+  // braccio con lo spritz
+  const gx = moio? -1.2 : 0, gy = moio? -6 : 0;
+  dipingi(g, tratto([[17,35.6],[14.4,40.4]],2.3), P16_MAGLIA);
+  dipingi(g, tratto(moio? [[14.4,40.6],[11.6,43.4],[9.4,33.4]] : [[14.4,40.6],[12.6,44.8],[10.2,39.4]], 1.5), PF_OLIVA);
+  dipingi(g, tratto([[10+gx,36.6+gy],[10+gx,39.4+gy]],.7), {b:'#d8ecf5', ol:'#3a3040'});
+  dipingi(g, poly([[5.4+gx,27.8+gy],[14.6+gx,27.8+gy],[13.8+gx,33+gy],[10+gx,37+gy],[6.2+gx,33+gy]]), P16_SPRITZ);
+  timbro(g, 7+gx, 29.5+gy, ['W..','.Wc','..W'], {W:'#ffffff', c:'#ffe2b0'});
+  for(let k=0;k<6;k++) px(g, 8+gx-k*.4, 27+gy-k, k%2?'#ff6b78':'#e8394a');
+  dipingi(g, ell(13.6+gx,28.4+gy,2.1,2.1), {hl:'#fff09a', b:'#ffd24a', s1:'#f0a020', ol:'#7a4a06'});
+  // viso ovale, zigomi alti
+  dipingi(g, ell(14.4,22,1.6,2.2), PF_OLIVA); dipingi(g, ell(33.6,22,1.6,2.2), PF_OLIVA);
+  dipingi(g, oo(ell(24,20.4,9.4,9.4), ell(24,24,7.6,7)), PF_OLIVA);
+  // capelli tirati indietro: fronte alta, attaccatura ad arco
+  dipingi(g, ee(ell(24,19.4,10.6,11), (x,y)=> y+.5 < 12.6 + 6.4*((x+.5-24)/9.6)**2), PF_NERI);
+  timbro(g, 18, 9, ['..hhhh','.h....'], {h:'#5a4440'});
+  px(g,15,13,'#2e211e'); px(g,33,12,'#2e211e');                                     // ciocche ribelli
+  // sopracciglia sottili ad arco
+  timbro(g, 17, 16, ['.kkkk','k....'], {k:'#2a1a14'}); timbro(g, 27, 16, ['kkkk.','....k'], {k:'#2a1a14'});
+  if(moio){
+    timbro(g, 19, 19, ['kk','Wk','kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 27, 19, ['kk','kW','kk'], {k:'#2a1a14', W:'#ffffff'});
+    timbro(g, 22, 25, ['.mmm.','mMMMm','mMnMm','.mmm.'], {m:'#6a1a22', M:'#8c2333', n:'#e86a7a'});
+  } else {
+    // il sorriso che le chiude gli occhi
+    timbro(g, 17, 20, ['.kkk.','k...k'], {k:'#2a1a14'}); timbro(g, 26, 20, ['.kkk.','k...k'], {k:'#2a1a14'});
+    timbro(g, 18, 25, ['.mmmmmmmmmm.','mWWWWWWWWWWm','.mWWWWWWWWm.','..mmmmmmmm..'], {m:'#8a2a30', W:'#ffffff'});
+  }
+  timbro(g, 16, 23, ['bb'], {b:'#e08a72'}); timbro(g, 30, 23, ['bb'], {b:'#e08a72'});
+  px(g,24,21,PF_OLIVA.s1); px(g,24,22,PF_OLIVA.s1); px(g,23,23,PF_OLIVA.s2); px(g,25,23,PF_OLIVA.s2);
+  px(g,14,24,P16_ORO[0]); px(g,34,24,P16_ORO[0]);                                     // orecchini
+  [[21,31],[22,32],[23,32],[24,33],[25,32],[26,32],[27,31]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ff6b72':'#d9283b'));
+  return g;
+}
+
+// ---------------------------------------------------------------- NOEMI
+function noemiF(posa){
+  const g=griglia(), bacio = posa==='bacio';
+  // capelli lunghi lisci, miele con le punte bionde
+  dipingi(g, oo(ell(24,19.4,12,11), poly([[12.2,19],[35.8,19],[36.6,40],[33.4,43.4],[30,41],[18,41],[14.6,43.4],[11.4,40]])), PF_MIELE);
+  chiazze(g, 36, 44, [PF_MIELE.b, PF_MIELE.hl, PF_MIELE.s1], (i,j,x,y)=> (x+y)%3 ? '#d8b47c' : null);
+  // gambe e anfibi
+  gambeJeans(g, P16_ANFIBI, {hl:'#5a6070', b:'#3c4250', s1:'#2c313c', s2:'#22262f', ol:'#0e1016'});
+  dipingi(g, poly([[17.8,60],[23.4,60],[23.4,68.8],[24,73],[15.4,73],[14.6,69.6],[17.8,68.4]]), P16_ANFIBI);
+  dipingi(g, poly([[24.6,60],[30.2,60],[30.2,68.4],[33.4,69.6],[32.6,73],[24,73],[24.6,68.8]]), P16_ANFIBI);
+  [62,64,66].forEach(y=>{ for(let x=19;x<=22;x++) px(g,x,y,'#77707f'); for(let x=26;x<=29;x++) px(g,x,y,'#77707f'); });
+  // maglietta nera scollata a V, figura morbida
+  dipingi(g, poly([[13.8,37],[15,33.6],[19.6,32.6],[28.4,32.6],[33,33.6],[34.2,37],[35.2,45],[34.4,50],[24,51.4],[13.6,50],[12.8,45]]), P16_MAGLIA);
+  dipingi(g, poly([[21.4,26],[26.6,26],[26.6,32.6],[21.4,32.6]]), PF_ROSA);
+  dipingi(g, poly([[20.2,32.4],[27.8,32.4],[24,40.4]]), PF_ROSA, false);
+  px(g,21,34,'#5a4a52'); px(g,22,35,'#5a4a52');                                       // tatuaggio sul petto
+  timbro(g, 20, 41, ['....W....','..WWWWW..','WWWWWWWWW','...WWW...','.WWWWWWW.'], {W:'#d8d8e2'});
+  [[17,43],[31,44],[19,48],[29,48],[24,47]].forEach(([x,y],i)=>px(g,x,y, i%2?'#ffffff':'#b8bcc8'));
+  // girocollo di perline scure
+  for(let x=21;x<=27;x++) px(g,x,31+(x===21||x===27?0:1), x%2?'#3a3440':'#16131a');
+  // ciocche davanti, sul petto
+  dipingi(g, poly([[13,19],[16,22],[16.4,33],[15.6,40],[12.6,41.6],[11.6,30]]), PF_MIELE);
+  dipingi(g, poly([[35,19],[32,22],[31.6,33],[32.4,40],[35.4,41.6],[36.4,30]]), PF_MIELE);
+  [[13,37],[14,39],[34,37],[33,39],[12,40],[35,40]].forEach(([x,y])=>px(g,x,y,'#d8b47c'));
+  // mano sul fianco, braccio lungo il fianco con i braccialetti d'argento
+  dipingi(g, tratto([[15.6,35.6],[12.8,40]],2.6), P16_MAGLIA);
+  dipingi(g, tratto([[12.8,40.6],[10.6,43.6],[14.8,48.4]],1.8), PF_ROSA);
+  dipingi(g, tratto([[32.4,35.6],[34.8,40]],2.6), P16_MAGLIA);
+  dipingi(g, tratto([[34.8,40.6],[35.6,45.2],[34.8,49]],1.8), PF_ROSA);
+  [[34,46],[35,46],[36,46],[34,47],[36,47]].forEach(([x,y],i)=>px(g,x,y, i%2?'#e8ecf2':'#a8b0bc'));
+  // viso tondo, guance piene
+  dipingi(g, oo(ell(24,21.4,10.4,9.6), ell(24,24.4,9.4,7.2)), PF_ROSA);
+  // riga in mezzo: i capelli incorniciano il viso
+  dipingi(g, ee(ell(24,19.4,12,11), (x,y)=> y+.5 < 11.2 + 0.95*Math.abs(x+.5-24)), PF_MIELE);
+  px(g,24,9,PF_MIELE.s2); px(g,24,10,PF_MIELE.s2);
+  timbro(g, 16, 10, ['..hh','.h..','h...'], {h:'#dcb27a'}); timbro(g, 28, 10, ['hh..','..h.','...h'], {h:'#dcb27a'});
+  // occhialoni neri, occhi, lentiggini
+  timbro(g, 17, 16, ['.ccc','c...'], {c:'#8a5a34'}); timbro(g, 28, 16, ['ccc.','...c'], {c:'#8a5a34'});
+  if(bacio){ timbro(g, 18, 21, ['kkk'], {k:'#2a1a14'}); timbro(g, 28, 21, ['kkk'], {k:'#2a1a14'}); }
+  else { timbro(g, 19, 20, ['Wk','kk'], {k:'#3a2a1e', W:'#ffffff'}); timbro(g, 28, 20, ['Wk','kk'], {k:'#3a2a1e', W:'#ffffff'}); }
+  cornice(g, 15, 18, 23, 24, '#111014'); cornice(g, 25, 18, 33, 24, '#111014'); px(g,24,19,'#111014');
+  px(g,17,20,'#ffffff'); px(g,27,20,'#ffffff');
+  [[17,25],[19,26],[16,26],[30,25],[28,26],[31,26],[23,24],[25,24]].forEach(([x,y])=>px(g,x,y,'#d8957a'));
+  px(g,24,24,PF_ROSA.s1); px(g,23,25,PF_ROSA.s2); px(g,25,25,PF_ROSA.s2);
+  if(bacio){
+    timbro(g, 22, 27, ['.pp.','pPPp','.pp.'], {p:'#a83050', P:'#d84a6a'});
+    timbro(g, 38, 9, ['.rr.rr.','rWrrrrr','rrrrrrr','.rrrrr.','..rrr..','...r...'], {r:'#ff4f7a', W:'#ffd0dc'});
+  } else timbro(g, 20, 27, ['p......p','.pPPPPp.','..pppp..'], {p:'#b84a5e', P:'#d86a7a'});
+  return g;
+}
+
+// ---------------------------------------------------------------- RAMBO
+const PF_MAGLIONE = {hl:'#6e7a66', b:'#535e4e', s1:'#424b3e', s2:'#353d32', ol:'#141812'};
+const PF_SPALLE   = {hl:'#7e6c4c', b:'#625238', s1:'#4c3f2c'};
+const PF_MIMET    = {hl:'#5e6e48', b:'#4a5a38', s1:'#3c4a2e', s2:'#323e26', ol:'#161e10'};
+const PF_GRIGIOS  = {hl:'#8e8e94', b:'#6a6a72', s1:'#505058', ol:'#26262c'};
+function ramboF(posa){
+  const g=griglia(), pugno = posa==='pugno';
+  // pantaloni mimetici scuri e scarponi con la suola verde fluo
+  dipingi(g, poly([[16.6,48],[23.6,48],[23.4,66],[17.4,66]]), PF_MIMET);
+  dipingi(g, poly([[24.4,48],[31.4,48],[30.6,66],[24.6,66]]), PF_MIMET);
+  chiazze(g, 48, 66, Object.values(PF_MIMET).slice(0,4), (i,j)=>{ const h=(i*7+j*13)%9; return h<2 ? '#26301c' : h===4 ? '#6a5a3c' : h===6 ? '#7a8a5a' : null; });
+  dipingi(g, poly([[14.2,72.6],[14.2,69.4],[16.8,64.6],[23.6,64.6],[24,72.6]]), P16_SCARPONI);
+  dipingi(g, poly([[24,72.6],[24.4,64.6],[31.2,64.6],[33.8,69.4],[33.8,72.6]]), P16_SCARPONI);
+  for(let x=14;x<=34;x++) if(x!==24){ px(g,x,73, x%2?'#8aff4a':'#5ad43a'); }
+  // maglione verde scuro, largo sulla pancia, con le spalle marrone-oliva
+  const corpo = oo(poly([[12.2,37],[13.8,33.4],[19,32.2],[29,32.2],[34.2,33.4],[35.8,37],[35.6,48.6],[24,50.6],[12.4,48.6]]), ell(24,43,12.4,7.8));
+  dipingi(g, corpo, PF_MAGLIONE);
+  dipingi(g, ee(corpo, (x,y)=> y+.5 < 38.4 + 0.03*(x+.5-24)**2), PF_SPALLE, false);
+  for(let x=14;x<=34;x+=2) px(g,x,49,PF_MAGLIONE.s1);
+  // collo corto e girocollo
+  dipingi(g, poly([[20.8,28],[27.2,28],[27,32.6],[21,32.6]]), PF_RUBIC);
+  for(let x=20;x<=28;x++){ px(g,x,32,PF_MAGLIONE.s1); px(g,x,33, x%2?PF_MAGLIONE.hl:PF_MAGLIONE.b); }
+  // braccia robuste, mani grosse
+  dipingi(g, tratto([[14.4,35.6],[12.2,42],[12.2,46]],2.9), PF_MAGLIONE);
+  dipingi(g, ell(12.2,48.6,2.5,2.5), PF_RUBIC);
+  if(pugno){
+    dipingi(g, tratto([[33.6,35.6],[38.6,32.6],[39.6,25.6]],2.9), PF_MAGLIONE);
+    dipingi(g, ell(39.6,22,3.1,3), PF_RUBIC);
+    timbro(g, 38, 19, ['k.k.k'], {k:PF_RUBIC.s2});
+  } else {
+    dipingi(g, tratto([[33.6,35.6],[35.8,42],[35.8,46]],2.9), PF_MAGLIONE);
+    dipingi(g, ell(35.8,48.6,2.5,2.5), PF_RUBIC);
+  }
+  // testa piena, pelata, con la fascia di capelli grigio scuro ai lati
+  dipingi(g, ell(13.4,22.6,1.9,2.6), PF_RUBIC); dipingi(g, ell(34.6,22.6,1.9,2.6), PF_RUBIC);
+  dipingi(g, oo(ell(24,19.6,10,10), ell(24,24,9.8,7.4)), PF_RUBIC);
+  dipingi(g, poly([[13.6,14.6],[15.8,14],[16,20.6],[14.4,21.6],[13.2,18]]), PF_GRIGIOS);
+  dipingi(g, poly([[34.4,14.6],[32.2,14],[32,20.6],[33.6,21.6],[34.8,18]]), PF_GRIGIOS);
+  timbro(g, 19, 11, ['.WWW','W...','W...'], {W:'#ffd8c4'});                          // la pelata lucida
+  // sopracciglia folte, occhiali neri sottili e rettangolari, occhi piccoli
+  timbro(g, 17, 17, ['ggggg'], {g:'#4a4a52'}); timbro(g, 26, 17, ['ggggg'], {g:'#4a4a52'});
+  if(pugno){ timbro(g, 18, 16, ['g....'], {g:'#4a4a52'}); timbro(g, 30, 16, ['g'], {g:'#4a4a52'}); }
+  else { timbro(g, 21, 18, ['g'], {g:'#4a4a52'}); timbro(g, 26, 18, ['g'], {g:'#4a4a52'}); }       // aggrottate: concentrato
+  timbro(g, 19, 20, pugno ? ['Wk','kk'] : ['kk'], {k:'#1e1410', W:'#ffffff'});
+  timbro(g, 28, 20, pugno ? ['kW','kk'] : ['kk'], {k:'#1e1410', W:'#ffffff'});
+  cornice(g, 16, 19, 22, 22, '#141416', false); cornice(g, 26, 19, 32, 22, '#141416', false);
+  for(let x=23;x<=25;x++) px(g,x,19,'#141416'); px(g,15,19,'#141416'); px(g,33,19,'#141416');
+  // naso grosso, guance rosse, bocca
+  timbro(g, 22, 22, ['.ss.','.ss.','sHHs','.ss.'], {s:PF_RUBIC.s1, H:'#f2a890'});
+  timbro(g, 15, 24, ['rrr','rr.'], {r:'#d0584a'}); timbro(g, 30, 24, ['rrr','.rr'], {r:'#d0584a'});
+  if(pugno) timbro(g, 20, 27, ['mmmmmmmmm','mWWWWWWWm','mnnnnnnnm','.mmmmmmm.'], {m:'#5a1a16', W:'#ffffff', n:'#c04a50'});
+  else      timbro(g, 21, 28, ['.mmmmm.','m.....m'], {m:'#7a2a22'});
+  px(g,17,28,PF_RUBIC.s1); px(g,31,28,PF_RUBIC.s1);                                   // guance piene
+  return g;
+}
+
+// ---------------------------------------------------------------- MONICA
+const PF_RICCIG = {hl:'#ae9e8c', b:'#857462', s1:'#665848', s2:'#4e4236', ol:'#221a12'};
+const PF_VERDES = {hl:'#3e8a5a', b:'#2a6a44', s1:'#205636', s2:'#1a462c', ol:'#0a2014'};
+function monicaF(posa){
+  const g=griglia(), contenta = posa==='contenta', su = contenta ? -1 : 0;
+  // ricci corti grigio-castani, gonfi in alto e ai lati
+  const ricci=[ell(24,17.6+su,10.6,8.6)];
+  [[14,15],[13,20],[13.6,25],[17,10.6],[21.4,8.6],[26.6,8.6],[31,10.6],[34,15],[35,20],[34.4,25]].forEach(([x,y])=>ricci.push(ell(x,y+su,3,3)));
+  dipingi(g, oo(...ricci), PF_RICCIG);
+  // gambe abbronzate, scarpe basse
+  dipingi(g, tratto([[20.6,63],[20.6,69]],1.7), PF_MONICA); dipingi(g, tratto([[27.4,63],[27.4,69]],1.7), PF_MONICA);
+  dipingi(g, ell(20,71.4,3.2,1.9), P16_SCURE); dipingi(g, ell(28,71.4,3.2,1.9), P16_SCURE);
+  // gonna a quadretti rossi e bianchi, grembiule verde lungo con il bordo ricamato
+  dipingi(g, poly([[14.6,47],[33.4,47],[36.4,64.4],[11.6,64.4]]), P16_ROSSO);
+  chiazze(g, 47, 65, [P16_ROSSO.b, P16_ROSSO.hl], (i,j)=> (i+j)%2 ? '#f6eee6' : null);
+  dipingi(g, poly([[16,47],[32,47],[33.6,62.6],[14.4,62.6]]), PF_VERDES);
+  for(let x=15;x<=33;x++) px(g,x,61, x%3===0?'#ffffff':(x%3===1?'#d8e8dc':PF_VERDES.b));
+  // corpetto a quadretti, magra
+  dipingi(g, poly([[15.8,37],[16.6,34],[20,32.8],[28,32.8],[31.4,34],[32.2,37],[32.6,48],[15.4,48]]), P16_ROSSO);
+  chiazze(g, 33, 48, [P16_ROSSO.b, P16_ROSSO.hl], (i,j)=> (i+j)%2 ? '#f6eee6' : null);
+  dipingi(g, poly([[18.8,33],[29.2,33],[27.6,36.6],[20.4,36.6]]), P16_BIANCO, false);   // camicetta nello scollo
+  dipingi(g, poly([[20.6,36.4],[27.4,36.4],[27,47],[21,47]]), PF_VERDES);
+  for(let k=0;k<4;k++){ const y=37.4+k*2.4; px(g,22,y,'#ffffff'); px(g,23,y+1,'#ffffff'); px(g,25,y+1,'#ffffff'); px(g,26,y,'#ffffff'); px(g,24,y+1.6,'#ffffff'); }
+  dipingi(g, ell(16,35.2,3.6,2.8), P16_BIANCO); dipingi(g, ell(32,35.2,3.6,2.8), P16_BIANCO);      // maniche a sbuffo
+  // collo sottile con il colletto bianco arricciato
+  dipingi(g, poly([[22,27],[26,27],[26,32],[22,32]]), PF_MONICA);
+  dipingi(g, ell(24,32.4,6.2,1.9), P16_BIANCO);
+  for(let x=18;x<=30;x+=2) px(g,x,34,'#d8d2c6');
+  // avambracci magri verso il tagliere
+  dipingi(g, tratto([[15,37.6],[13.2,42.4],[13,45.6]],1.5), PF_MONICA);
+  dipingi(g, tratto([[33,37.6],[34.8,42.4],[35,45.6]],1.5), PF_MONICA);
+  dipingi(g, poly([[10.6,45.6],[37.4,45.6],[37.4,49],[10.6,49]]), P16_LEGNO);
+  [[16,44.4],[19.6,44.4],[17.8,42.6]].forEach(([x,y])=>dipingi(g, ell(x,y,1.9,1.7), {hl:'#e04a58', b:'#b8303a', s1:'#8e2230', ol:'#3a0a10'}));
+  [[16,44],[19,44],[18,42],[20,44]].forEach(([x,y])=>px(g,x,y,'#ffe4e4'));
+  dipingi(g, poly([[25,45.4],[32.6,45.4],[32.6,42.8],[27,41.8]]), {hl:'#fff09a', b:'#ffd24a', s1:'#e8aa28', ol:'#7a4a06'});
+  dipingi(g, ell(12.8,47.4,1.8,1.8), PF_MONICA); dipingi(g, ell(35.2,47.4,1.8,1.8), PF_MONICA);
+  // viso lungo e magro, abbronzato
+  dipingi(g, ell(15,23,1.5,2.2), PF_MONICA); dipingi(g, ell(33,23,1.5,2.2), PF_MONICA);
+  dipingi(g, oo(ell(24,20.6,8.8,9.4), ell(24,25,7,6)), PF_MONICA);
+  // riccioli sulla fronte
+  dipingi(g, oo(ell(17.6,13.4+su,2.6,2.4), ell(21.2,12.4+su,2.6,2.4), ell(25,12.2+su,2.6,2.4), ell(28.8,12.8+su,2.6,2.4), ell(31.4,15+su,2,2.4), ell(16,15.6+su,1.8,2.2)), PF_RICCIG);
+  [[12,13],[36,14],[15,9],[30,8],[11,22],[37,21],[20,7],[26,7]].forEach(([x,y],i)=>{ const c=i%2?'#c8c0b6':'#a08e7a'; px(g,x,y+su,c); px(g,x+1,y+1+su,c); });
+  // occhiali grandi, squadrati, con la montatura chiara
+  timbro(g, 18, 17, ['ccc'], {c:'#5a4a3e'}); timbro(g, 27, 17, ['ccc'], {c:'#5a4a3e'});
+  if(contenta){ timbro(g, 18, 21, ['.kk.','k..k'], {k:'#2a1a14'}); timbro(g, 27, 21, ['.kk.','k..k'], {k:'#2a1a14'}); }
+  else { timbro(g, 19, 20, ['Wk','kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 28, 20, ['Wk','kk'], {k:'#2a1a14', W:'#ffffff'}); }
+  cornice(g, 15, 18, 23, 24, '#f6e6d2', false); cornice(g, 25, 18, 33, 24, '#f6e6d2', false);
+  for(let x=16;x<23;x++){ px(g,x,25,'#8e5e40'); px(g,x+10,25,'#8e5e40'); }
+  px(g,24,19,'#f6e6d2'); px(g,14,19,'#f6e6d2'); px(g,34,19,'#f6e6d2'); px(g,17,19,'#f4f0e8'); px(g,27,19,'#f4f0e8');
+  // naso lungo, rughe, bocca sottile
+  px(g,24,22,PF_MONICA.s1); px(g,24,23,PF_MONICA.s1); px(g,23,25,PF_MONICA.s2); px(g,25,25,PF_MONICA.s2);
+  [[19,25],[19,26],[20,27],[29,25],[29,26],[28,27],[17,24],[31,24]].forEach(([x,y])=>px(g,x,y,PF_MONICA.s1));   // rughe
+  if(contenta) timbro(g, 21, 27, ['mmmmmm','mWWWWm','.mmmm.'], {m:'#7a2a2a', W:'#ffffff'});
+  else         timbro(g, 21, 28, ['m....m','.mmmm.'], {m:'#9a4a44'});
+  timbro(g, 13, 25, ['.y.','y.y','y.y','.y.'], {y:P16_ORO[0]}); timbro(g, 33, 25, ['.y.','y.y','y.y','.y.'], {y:P16_ORO[0]});
+  return g;
+}
+
+const PF_CHIARA  = {hl:'#ffdcc4', b:'#efbd9c', s1:'#d69a7a', s2:'#b67a5e', ol:'#6a3a2a'};
+const PF_ARGENTO = {hl:'#dcdad6', b:'#b0aca8', s1:'#8a8682', s2:'#6c6864', ol:'#34302e'};
+const PF_QUADRI  = {hl:'#dce8f2', b:'#b4cde0', s1:'#92b0c8', s2:'#7896b0', ol:'#2c4458'};
+const PF_BRETELLE= {hl:'#2e5a44', b:'#1c4030', s1:'#143024', ol:'#081610'};
+const PF_CAMMELLO= {hl:'#c8a68a', b:'#a98468', s1:'#8c6a50', s2:'#70533e', ol:'#38261a'};
+const PF_FELPA   = {hl:'#5a5a66', b:'#40404a', s1:'#30303a', ol:'#16161c'};
+const PF_CAMOGR  = {hl:'#b4b6b4', b:'#8e928e', s1:'#707470', s2:'#5a5e5a', ol:'#262a28'};
+const PF_VINACCIA= {hl:'#a85a62', b:'#82404a', s1:'#68303a', s2:'#52242c', ol:'#280e14'};
+const PF_CASTANO = {hl:'#5a4238', b:'#382822', s1:'#261a16', ol:'#0e0806'};
+const PF_LINO    = {hl:'#b8d0ea', b:'#8eaed2', s1:'#6e8eb4', s2:'#567498', ol:'#283c58'};
+const PF_SOLE    = {hl:'#fccc9e', b:'#e8b082', s1:'#cc9064', s2:'#aa714c', ol:'#5e3822'};
+const LOGO_F = ['....W....','..WWWWW..','WWWWWWWWW','...WWW...','.WWWWWWW.'];
+
+// ---------------------------------------------------------------- CORRADO
+// grigio e mosso, tempie rasate, barba di due giorni, aria tranquilla; costume della festa e boccale
+function corradoF(posa){
+  const g=griglia(), prosit = posa==='prosit';
+  // polpacci, calzettoni verdi, sneakers bianche
+  dipingi(g, poly([[18,56],[23.4,56],[23.2,69],[18.8,69]]), PF_CHIARA); dipingi(g, poly([[24.6,56],[30,56],[29.2,69],[24.8,69]]), PF_CHIARA);
+  dipingi(g, poly([[18.2,61],[23.4,61],[23.2,69.4],[18.8,69.4]]), PF_BRETELLE); dipingi(g, poly([[24.6,61],[29.8,61],[29.2,69.4],[24.8,69.4]]), PF_BRETELLE);
+  for(let x=18;x<=29;x++) if(x!==24&&x!==23) px(g,x,61,'#4a8262');
+  dipingi(g, poly([[15,73.6],[15,70.6],[17.4,68.8],[23.6,68.8],[24,73.6]]), P16_SCARPE); dipingi(g, poly([[24,73.6],[24.4,68.8],[30.6,68.8],[33,70.6],[33,73.6]]), P16_SCARPE);
+  timbro(g, 18, 70, ['g.g'], {g:'#b8b4a8'}); timbro(g, 27, 70, ['g.g'], {g:'#b8b4a8'});
+  // pantaloni corti di velluto verde scuro
+  dipingi(g, poly([[16,47],[32,47],[32.6,58.4],[24.6,58.4],[24,52.6],[23.4,58.4],[15.4,58.4]]), PF_BRETELLE);
+  // camicia a quadretti azzurri, con la maglietta bianca sotto
+  dipingi(g, poly([[13.4,37],[14.8,33.6],[19.4,32.4],[28.6,32.4],[33.2,33.6],[34.6,37],[34.2,48.6],[24,50],[13.8,48.6]]), PF_QUADRI);
+  const quadretti=(y0,y1)=>{ for(let y=y0;y<=y1;y++) for(let x=0;x<PW;x++) if(Object.values(PF_QUADRI).slice(0,4).includes(g[y][x])){ const a=x%3===0,b=y%3===0; if(a&&b) g[y][x]='#4a6c88'; else if(a||b) g[y][x]='#86a6c0'; } };
+  dipingi(g, tratto([[15.2,35.8],[12.8,41]],2.8), PF_QUADRI); dipingi(g, tratto([[32.8,35.8],[35.2,41]],2.8), PF_QUADRI);
+  quadretti(30,50);
+  dipingi(g, poly([[21.2,27],[26.8,27],[26.8,33],[21.2,33]]), PF_CHIARA);
+  dipingi(g, poly([[20.6,32.6],[27.4,32.6],[24,38]]), P16_BIANCO, false);
+  dipingi(g, poly([[18.6,32],[21.2,32],[23,36.4],[20,35.4]]), {b:'#cfe0ec', s1:'#a4c0d6', ol:'#2c4458'}); dipingi(g, poly([[29.4,32],[26.8,32],[25,36.4],[28,35.4]]), {b:'#cfe0ec', s1:'#a4c0d6', ol:'#2c4458'});
+  // bretelle a V con la fascia ricamata di stelle alpine
+  for(let y=33;y<=48;y++){ const d=y<42?Math.round((y-33)*.28):2; for(let k=0;k<2;k++){ px(g,16+d+k,y,k?'#1c4030':'#2e5a44'); px(g,31-d-k+0,y,k?'#1c4030':'#143024'); } }
+  for(let x=18;x<=29;x++){ px(g,x,41,'#0c2018'); px(g,x,42,'#2a2226'); px(g,x,43,'#2a2226'); px(g,x,44,'#0c2018'); }
+  [[20,42],[27,42]].forEach(([x,y])=>timbro(g,x-1,y-1,['.w.','wyw','.w.'],{w:'#f4f0e4',y:'#e8b840'})); px(g,23,42,'#c03a3a'); px(g,24,43,'#c03a3a');
+  // braccio sinistro lungo il fianco; a destra il boccale di birra
+  dipingi(g, tratto([[12.8,41.6],[12,46.4]],1.9), PF_CHIARA); dipingi(g, ell(12.2,49,2.3,2.3), PF_CHIARA);
+  const by = prosit ? -15 : 0, bx = prosit ? 2 : 0;
+  dipingi(g, tratto(prosit ? [[35.2,41],[39,38],[39.6,33.6]] : [[35.2,41.6],[36.8,46]],1.9), PF_CHIARA);
+  dipingi(g, tratto([[41.6+bx,44.6+by],[43.6+bx,45+by],[43.6+bx,49+by],[41.6+bx,49.6+by]],.6), {b:'#dcecf2', ol:'#4a5a64'});
+  dipingi(g, poly([[34.6+bx,42.6+by],[41.6+bx,42.6+by],[41.6+bx,51.6+by],[34.6+bx,51.6+by]]), {hl:'#ffe08a', b:'#f2b33d', s1:'#d08e22', ol:'#5a3c10'});
+  [37,39].forEach(x=>{ for(let y=45;y<=50;y++) px(g,x+bx,y+by,'#ffd870'); });
+  dipingi(g, oo(ell(36+bx,42+by,2,1.7), ell(38.4+bx,41.4+by,2.1,1.9), ell(40.6+bx,42+by,1.8,1.6)), {hl:'#ffffff', b:'#fffaf0', s1:'#e6dcc8', ol:'#7a7060'});
+  if(prosit){ px(g,35+bx,45+by,'#fffaf0'); px(g,35+bx,46+by,'#fffaf0'); }
+  dipingi(g, ell(35.4+bx,47.6+by,1.8,2.3), PF_CHIARA);
+  // viso quadrato, mascella larga
+  dipingi(g, ell(13.8,22,1.9,2.5), PF_CHIARA); dipingi(g, ell(34.2,22,1.9,2.5), PF_CHIARA);
+  dipingi(g, oo(ell(24,19.8,9.6,9.4), poly([[14.6,20],[33.4,20],[32.8,27],[29.6,30.4],[18.4,30.4],[15.2,27]])), PF_CHIARA);
+  // capelli: rasati e grigi sulle tempie, mossi in cima
+  dipingi(g, poly([[13.8,15],[16.4,13],[16.4,19.4],[14.4,20.6]]), PF_ARGENTO,false); dipingi(g, poly([[34.2,15],[31.6,13],[31.6,19.4],[33.6,20.6]]), PF_ARGENTO,false);
+  dipingi(g, oo(ell(17,12.6,2.6,2.7), ell(20.4,10.6,3,2.8), ell(24.4,9.8,3.2,2.9), ell(28.2,10.8,3,2.8), ell(31.2,12.8,2.5,2.7)), PF_ARGENTO);
+  [[17,11],[20,9],[21,12],[24,8],[25,11],[28,9],[29,12],[31,12],[18,13],[23,12]].forEach(([x,y],i)=>{ px(g,x,y,i%2?'#f0eeea':'#7c7874'); px(g,x+1,y,i%2?'#cfccc8':'#8a8682'); });
+  // barba di due giorni: una velatura grigia a puntini
+  for(let y=25;y<=30;y++) for(let x=15;x<=33;x++) if([PF_CHIARA.b,PF_CHIARA.s1,PF_CHIARA.s2,PF_CHIARA.hl].includes(g[y][x]) && (x+y)%2===0 && (y>=28||x<19||x>29)) g[y][x]='#c09c8a';
+  timbro(g, 17, 17, ['.aaaa','a....'], {a:'#7c706a'}); timbro(g, 26, 17, ['aaaa.','....a'], {a:'#7c706a'});
+  if(prosit){ timbro(g, 18, 20, ['.kk.','k..k'], {k:'#2a1e18'}); timbro(g, 26, 20, ['.kk.','k..k'], {k:'#2a1e18'}); }
+  else { timbro(g, 18, 19, ['.ll.','Wkk.','Wkk.'], {k:'#33261f', W:'#ffffff', l:'#a8745c'}); timbro(g, 26, 19, ['.ll.','.kkW','.kkW'], {k:'#33261f', W:'#ffffff', l:'#a8745c'}); }
+  timbro(g, 23, 21, ['.s','.s','Hs','ss'], {s:PF_CHIARA.s1, H:PF_CHIARA.hl}); px(g,22,24,PF_CHIARA.s2); px(g,25,24,PF_CHIARA.s2);
+  if(prosit) timbro(g, 20, 26, ['mmmmmmmm','mWWWWWWm','.mmmmmm.'], {m:'#7a3028', W:'#ffffff'});
+  else timbro(g, 21, 27, ['m....m','.mmmm.'], {m:'#9a5046'});
+  return g;
+}
+
+// ---------------------------------------------------------------- FRANCÈ
+// viso largo e roseo, occhi azzurri, capelli grigio-biondi ritti; giaccone cammello, mimetica grigia con ginocchiere
+function franceF(posa){
+  const g=griglia(), ride = posa==='ride';
+  dipingi(g, poly([[16,48],[23.7,48],[23.5,69],[16.8,69]]), PF_CAMOGR); dipingi(g, poly([[24.3,48],[32,48],[31.2,69],[24.5,69]]), PF_CAMOGR);
+  chiazze(g, 48, 69, Object.values(PF_CAMOGR).slice(0,4), (i,j)=>{ const h=(i*5+j*11)%8; return h<2?'#4e524e':h===3?'#c8cac6':h===5?'#686c68':null; });
+  dipingi(g, poly([[17,57.4],[23,57.4],[22.8,63.4],[17.4,63.4]]), P16_ANFIBI); dipingi(g, poly([[25,57.4],[31,57.4],[30.6,63.4],[25.2,63.4]]), P16_ANFIBI);
+  [[19,52],[29,54],[21,66],[27,67],[18,60],[29,61]].forEach(([x,y],i)=>px(g,x,y,i%2?'#f4f0e6':'#e8e4d8'));
+  dipingi(g, poly([[14.6,73.6],[14.6,70.6],[17,68.4],[23.6,68.4],[24,73.6]]), PF_ARGENTO); dipingi(g, poly([[24,73.6],[24.4,68.4],[31,68.4],[33.4,70.6],[33.4,73.6]]), PF_ARGENTO);
+  [[17,70],[20,71],[28,70],[31,71],[22,70]].forEach(([x,y],i)=>px(g,x,y,['#f4f0e6','#7a9ad0','#e0b050'][i%3]));
+  // felpa scura sulla pancia, schizzata di vernice, con la zip
+  dipingi(g, oo(poly([[15,37],[19,32.4],[29,32.4],[33,37],[33,49],[15,49]]), ell(24,43.4,10.6,7.4)), PF_FELPA);
+  for(let y=34;y<=50;y++) px(g,24,y,y%2?'#c8ccd4':'#8a8e98');
+  [[20,39],[22,43],[26,41],[21,47],[27,46],[25,49],[19,44],[28,38],[22,36]].forEach(([x,y],i)=>px(g,x,y,['#f4f0e6','#e8c070','#f4f0e6','#d8d4c8'][i%4]));
+  // giaccone aperto
+  dipingi(g, poly([[11.6,37],[13.6,33],[19,31.8],[20.6,38],[19.4,44],[19.2,51.6],[11.8,51]]), PF_CAMMELLO);
+  dipingi(g, poly([[36.4,37],[34.4,33],[29,31.8],[27.4,38],[28.6,44],[28.8,51.6],[36.2,51]]), PF_CAMMELLO);
+  dipingi(g, poly([[20.6,28.4],[27.4,28.4],[27.4,33],[20.6,33]]), PF_RUBIC);
+  dipingi(g, poly([[16.6,32.4],[19.4,29.6],[21.4,33.4],[20.6,37.4]]), {b:'#6e5e58', hl:'#8c7a70', s1:'#564844', ol:'#2e2220'}); dipingi(g, poly([[31.4,32.4],[28.6,29.6],[26.6,33.4],[27.4,37.4]]), {b:'#6e5e58', hl:'#8c7a70', s1:'#564844', ol:'#2e2220'});
+  for(let x=13;x<=17;x++){ px(g,x,45,PF_CAMMELLO.s2); px(g,x+18,45,PF_CAMMELLO.s2); }
+  // maniche larghe; a destra il pennello
+  dipingi(g, tratto([[14.2,35.8],[11.6,41.6],[11.4,45.6]],3), PF_CAMMELLO); dipingi(g, ell(11.4,49,2.3,2.3), PF_RUBIC);
+  const py = ride ? -9 : 0;
+  dipingi(g, tratto(ride ? [[33.8,35.8],[38.4,39],[40,35.6]] : [[33.8,35.8],[36.8,41.6],[38,44.4]],3), PF_CAMMELLO);
+  dipingi(g, tratto([[41,46+py],[41,35+py]],.8), P16_LEGNO);
+  dipingi(g, poly([[38.8,32+py],[43.2,32+py],[43.2,35.4+py],[38.8,35.4+py]]), P16_ACCIAIO);
+  dipingi(g, poly([[38.8,27+py],[43.2,26.4+py],[43.2,32+py],[38.8,32+py]]), {hl:'#ffffff', b:'#f4f0e6', s1:'#d4ccba', ol:'#6a5c44'});
+  dipingi(g, ell(40.4,44.4+py,2.4,2.2), PF_RUBIC);
+  if(ride){ px(g,44,27,'#f4f0e6'); px(g,44,28,'#ffffff'); px(g,45,32,'#f4f0e6'); }
+  // testa larga, doppio mento
+  dipingi(g, ell(13,22.4,1.8,2.6), PF_RUBIC); dipingi(g, ell(35,22.4,1.8,2.6), PF_RUBIC);
+  const roseo={hl:'#ffd2be', b:'#f0ae96', s1:'#d88e76', s2:'#b8705c', ol:'#6a342a'};
+  dipingi(g, oo(ell(24,19.6,10,9.6), ell(24,24.6,10,6.9)), roseo);
+  const cap={hl:'#e6ded0', b:'#beb4a4', s1:'#9a9082', s2:'#7c7266', ol:'#423a32'};
+  dipingi(g, ee(oo(ell(24,17.4,11,9), ell(18.4,9.6,3,2), ell(22.6,8.2,3,2), ell(27,8.4,3.2,2.2), ell(30.6,10.2,2.8,2.2), tratto([[26,8],[28.6,6.2]],.9), tratto([[20,9],[18.4,7.2]],.8)), (x,y)=> y+.5 < 11.8 + 7.4*(Math.abs(x+.5-24)/11)**5), cap);
+  [[18,10],[21,9],[24,8],[27,10],[30,11],[16,13],[32,13]].forEach(([x,y],i)=>px(g,x,y,i%2?'#f6f0e4':'#8e8476'));
+  timbro(g, 17, 16, ['.aaa.','a....'], {a:'#b09a86'}); timbro(g, 26, 16, ['.aaa.','....a'], {a:'#b09a86'});
+  if(ride){ timbro(g, 18, 20, ['.kk.','k..k'], {k:'#4a2a20'}); timbro(g, 26, 20, ['.kk.','k..k'], {k:'#4a2a20'}); }
+  else { timbro(g, 18, 18, ['.kk.','WBKW','WBKW'], {k:'#8a5444', W:'#ffffff', B:'#6aa0d0', K:'#26405a'}); timbro(g, 26, 18, ['.kk.','WBKW','WBKW'], {k:'#8a5444', W:'#ffffff', B:'#6aa0d0', K:'#26405a'}); }
+  timbro(g, 22, 21, ['.ss.','.ss.','HrrS','.SS.'], {s:roseo.s1, H:roseo.hl, r:'#e08a78', S:roseo.s2});
+  timbro(g, 15, 23, ['rrr','.rr'], {r:'#e07a6a'}); timbro(g, 30, 23, ['rrr','rr.'], {r:'#e07a6a'});
+  if(ride) timbro(g, 19, 26, ['mmmmmmmmmm','mWWWWWWWWm','.mnnnnnnm.','..mmmmmm..'], {m:'#7a2a24', W:'#ffffff', n:'#d06a6a'});
+  else timbro(g, 21, 26, ['m.....m','.mmmmm.','..nnn..'], {m:'#9a4038', n:'#c86a60'});
+  for(let x=20;x<=27;x++) if(!(ride&&x>20&&x<27)) px(g,x,30,roseo.s1);
+  return g;
+}
+
+// ---------------------------------------------------------------- GIOMETTI
+// fronte alta, ciuffo scuro a punte, sopracciglia folte, occhi sorridenti con le rughette, mento pieno
+function giomettiF(posa){
+  const g=griglia(), alt = posace(posa);
+  gambeJeans(g, P16_SCURE, {hl:'#5a6484', b:'#3e4662', s1:'#2e354c', s2:'#242a3c', ol:'#10141e'});
+  dipingi(g, poly([[13.4,37],[14.8,33.6],[19.4,32.4],[28.6,32.4],[33.2,33.6],[34.6,37],[34.6,50],[24,51.4],[13.4,50]]), PF_VINACCIA);
+  dipingi(g, poly([[21,27],[27,27],[27,33],[21,33]]), PF_CHIARA); dipingi(g, poly([[21.4,32.6],[26.6,32.6],[24,35.6]]), PF_CHIARA, false);
+  dipingi(g, poly([[18.6,31.8],[21.4,31.8],[23.6,35.8],[20,35.4]]), {b:'#965058', s1:'#82404a', ol:'#280e14'}); dipingi(g, poly([[29.4,31.8],[26.6,31.8],[24.4,35.8],[28,35.4]]), {b:'#965058', s1:'#82404a', ol:'#280e14'});
+  px(g,21,35,'#f0dcd8'); px(g,27,35,'#f0dcd8');                                       // collo con i bottoncini
+  for(let y=37;y<=50;y++) px(g,24,y,PF_VINACCIA.s1); [38,42,46,50].forEach(y=>px(g,24,y,'#f0dcd8'));
+  timbro(g, 27, 38, ['sssss','s...s','s...s','sssss'], {s:PF_VINACCIA.s2}); px(g,29,38,'#2a3a6a');
+  dipingi(g, tratto([[33.2,35.8],[35.6,41.4],[35.6,46]],2.6), PF_VINACCIA); dipingi(g, ell(35.6,48.6,2.3,2.4), PF_CHIARA);
+  // il braccio alzato: pollicione, o palmo aperto
+  dipingi(g, tratto([[14.8,35.8],[10,34],[8.6,28.4]],2.7), PF_VINACCIA);
+  for(let x=6;x<=11;x++) px(g,x,27,PF_VINACCIA.hl);
+  if(alt){
+    dipingi(g, oo(ell(8.6,21.6,3.2,3.4), ...[6.2,7.9,9.6,11.2].map((x,i)=>tratto([[x,20],[x,[16.4,15.2,15.4,16.8][i]]],.75)), tratto([[11.4,23],[13,20.6]],.8)), PF_CHIARA);
+    [7,9].forEach(x=>{ for(let y=16;y<=19;y++) px(g,x,y,PF_CHIARA.s2); }); px(g,7,22,PF_CHIARA.s1); px(g,8,23,PF_CHIARA.s1); px(g,9,23,PF_CHIARA.s1);
+  } else {
+    dipingi(g, oo(ell(8.8,23.8,3.6,2.8), tratto([[7.2,21.6],[6.4,17.8]],1.35)), PF_CHIARA);
+    [22,24].forEach(y=>{ px(g,10,y,PF_CHIARA.s2); px(g,11,y,PF_CHIARA.s2); }); px(g,6,17,'#ffece0');
+  }
+  // testa
+  const punte = oo(ell(24,16.6,10.8,8.6), ...[[17,11.4,15.2,9.8],[21,9.4,19.6,7.6],[25.6,9,27,7],[30.4,11,32.6,9.6]].map(([a,b,c,d])=>tratto([[a,b],[c,d]],1.5)));
+  dipingi(g, punte, PF_CASTANO);
+  dipingi(g, ell(13.8,22.2,1.8,2.5), PF_CHIARA); dipingi(g, ell(34.2,22.2,1.8,2.5), PF_CHIARA);
+  dipingi(g, oo(ell(24,20,9.6,9.4), ell(24,24.4,8.6,6.8)), PF_CHIARA);
+  dipingi(g, ee(punte, (x,y)=> y+.5 < 11.6 + 8*(Math.abs(x+.5-24)/10.6)**4 + (x%3===0?1:0)), PF_CASTANO);
+  timbro(g, 18, 8, ['..hh','.h..'], {h:'#7a5c4e'}); timbro(g, 26, 8, ['hh.','..h'], {h:'#7a5c4e'});
+  [[22,14],[24,14],[26,14]].forEach(([x,y])=>px(g,x,y,PF_CHIARA.hl));
+  if(alt){
+    timbro(g, 17, 17, ['kkk..','.kkkk'], {k:'#2e1e18'}); timbro(g, 26, 17, ['..kkk','kkkk.'], {k:'#2e1e18'});
+    timbro(g, 18, 20, ['Wkk','.kk'], {k:'#2a1a14', W:'#ffffff'}); timbro(g, 27, 20, ['kkW','kk.'], {k:'#2a1a14', W:'#ffffff'});
+    timbro(g, 21, 27, ['.mmmm.','m....m'], {m:'#8a3a34'});
+  } else {
+    timbro(g, 17, 17, ['.kkkk','kkk..'], {k:'#2e1e18'}); timbro(g, 26, 17, ['kkkk.','..kkk'], {k:'#2e1e18'});
+    timbro(g, 18, 19, ['.ll.','Wkk.','Wkk.'], {k:'#2a1a14', W:'#ffffff', l:'#8a5a48'}); timbro(g, 26, 19, ['.ll.','.kkW','.kkW'], {k:'#2a1a14', W:'#ffffff', l:'#8a5a48'});
+    [[16,21],[15,20],[15,22],[32,21],[33,20],[33,22],[19,22],[28,22]].forEach(([x,y])=>px(g,x,y,PF_CHIARA.s1));   // rughette
+    timbro(g, 18, 25, ['m..........m','.mWWWWWWWWm.','..mWWWWWWm..','...mmmmmm...'], {m:'#8a3a34', W:'#ffffff'});
+    px(g,17,24,PF_CHIARA.s1); px(g,30,24,PF_CHIARA.s1);
+  }
+  timbro(g, 23, 20, ['.s','.s','Hs','ss'], {s:PF_CHIARA.s1, H:PF_CHIARA.hl}); px(g,22,23,PF_CHIARA.s2); px(g,25,23,PF_CHIARA.s2);
+  return g;
+}
+function posace(p){ return p==='alt'; }
+
+// ---------------------------------------------------------------- VALENTINI
+// viso lungo e abbronzato, capelli rasati ai lati e più scuri in cima, sopracciglia marcate, mezzo sorriso
+function valentiniF(posa){
+  const g=griglia(), furbo = posa==='sorrisetto';
+  gambeJeans(g, P16_CUOIO, {hl:'#4e5a78', b:'#38425c', s1:'#2a3248', s2:'#20273a', ol:'#0e121c'});
+  // camicia di lino azzurra, tirata sulla pancia
+  dipingi(g, oo(poly([[12.8,37],[14.4,33.4],[19,32.2],[29,32.2],[33.6,33.4],[35.2,37],[34,47.6],[24,49.4],[14,47.6]]), ell(24,43,11.6,7.8)), PF_LINO);
+  dipingi(g, poly([[20.8,27],[27.2,27],[27.2,33],[20.8,33]]), PF_SOLE); dipingi(g, poly([[20.2,32.2],[27.8,32.2],[24.2,40]]), PF_SOLE, false);
+  dipingi(g, poly([[17.8,31.6],[20.8,31.6],[23.6,38.6],[19.4,36]]), {hl:'#d0e2f6', b:'#a8c4e4', s1:'#88a6cc', ol:'#283c58'}); dipingi(g, poly([[30.2,31.6],[27.2,31.6],[24.6,38.6],[28.6,36]]), {hl:'#d0e2f6', b:'#a8c4e4', s1:'#88a6cc', ol:'#283c58'});
+  [[21,32],[22,33],[22,34],[23,35],[23,36],[25,35],[25,36],[26,34],[26,33],[27,32],[24,37]].forEach(([x,y],i)=>px(g,x,y,P16_ORO[i%2]));
+  for(let y=40;y<=50;y++) px(g,24,y,PF_LINO.s1); [41,45,49].forEach(y=>px(g,24,y,'#f4f8ff'));
+  timbro(g, 28, 39, ['.k.','kkk','..k'], {k:'#1e2a44'});                              // il ricamo sul petto
+  [[21,45],[20,46],[27,45],[28,46],[22,43],[26,43]].forEach(([x,y])=>px(g,x,y,PF_LINO.s1));    // i bottoni tirano
+  // maniche lunghe
+  dipingi(g, tratto([[14.6,35.6],[12,41.4],[11.8,45.6]],2.7), PF_LINO); dipingi(g, ell(11.8,48.6,2.3,2.4), PF_SOLE);
+  dipingi(g, tratto([[33.4,35.6],[36,41.4],[36.2,45.6]],2.7), PF_LINO);
+  const giro = ruotaPunti(36.4,48.6, furbo ? 20 : 0);
+  dipingi(g, oo(tratto(giro([[37.2,57],[37.8,61.2]]),1.7), tratto(giro([[37.8,61.4],[40.8,61.8]]),1.25), tratto(giro([[38,58.2],[40.6,58]]),1.15)), P16_ACCIAIO);
+  dipingi(g, tratto(giro([[36.6,46],[37.2,57]]),1.3), P16_ROSSO);
+  dipingi(g, ell(36.2,48.6,2.3,2.3), PF_SOLE);
+  // viso lungo, orecchie in vista
+  dipingi(g, ell(14.2,21.8,2,2.8), PF_SOLE); dipingi(g, ell(33.8,21.8,2,2.8), PF_SOLE);
+  dipingi(g, oo(ell(24,18.6,9.4,9.4), poly([[14.8,19],[33.2,19],[32,27],[28.6,31],[19.4,31],[16,27]])), PF_SOLE);
+  // rasati grigi ai lati, spazzola corta sale e pepe in cima
+  dipingi(g, ee(ell(24,17.6,10.4,10.6), (x,y)=> y+.5 < 10.8 + 8.4*(Math.abs(x+.5-24)/10.4)**4), PF_ARGENTO);
+  for(let x=17;x<=31;x++) for(let y=6;y<=10;y++) if(g[y][x] && g[y][x]!==PF_ARGENTO.ol && y+.5<10.4+.02*(x-24)**2) g[y][x]=['#5a544e','#8a847c','#6e6860'][(x*2+y)%3];
+  timbro(g, 19, 12, ['HHH..'], {H:PF_SOLE.hl});
+  // sopracciglia marcate, occhi un po' stretti
+  timbro(g, 17, 17, ['.aaaa','a...a'], {a:'#5e4a3a'}); timbro(g, 26, 17, furbo ? ['aaaa.','....a'] : ['aaaa.','a...a'], {a:'#5e4a3a'});
+  if(furbo) px(g,28,16,'#5e4a3a');
+  timbro(g, 18, 19, ['llll','Wkk.','.kk.'], {k:'#33221a', W:'#ffffff', l:'#8a5c40'}); timbro(g, 26, 19, ['llll','Wkk.','.kk.'], {k:'#33221a', W:'#ffffff', l:'#8a5c40'});
+  [[18,23],[19,23],[28,23],[29,23],[20,25],[28,25]].forEach(([x,y])=>px(g,x,y,PF_SOLE.s1));
+  timbro(g, 23, 20, ['.s','.s','.s','Hs','SS'], {s:PF_SOLE.s1, H:PF_SOLE.hl, S:PF_SOLE.s2}); px(g,25,24,PF_SOLE.s2);
+  if(furbo) timbro(g, 20, 27, ['......mm','mmmmmmWm','.mWWWWm.','..mmmm..'], {m:'#8a4232', W:'#ffffff'});
+  else      timbro(g, 21, 27, ['mmmmmm','.WWWn.','..nn..'], {m:'#8a4232', W:'#f6ece0', n:'#b8684e'});
+  return g;
+}
+
+// ---------------------------------------------------------------- BARBARA
+// capelli lisci con le radici castane e le punte bionde, occhiali da sole in testa, risata che strizza gli occhi
+const PF_ROSATA = {hl:'#ffe0d0', b:'#f2c0a8', s1:'#dc9e86', s2:'#c08068', ol:'#703c30'};
+const PF_RADICI = {hl:'#8a6a50', b:'#664a38', s1:'#4e382a', s2:'#3c2a20', ol:'#20140e'};
+const PF_LEGG   = {hl:'#44444e', b:'#2c2c34', s1:'#202028', ol:'#0a0a0e'};
+function barbaraF(posa){
+  const g=griglia(), cuore = posa==='cuore';
+  // capelli dietro, sfumati dal castano al biondo
+  const sfuma=()=>{ const sc=Object.values(PF_RADICI).slice(0,4), bi=['#f8e2a8','#e6c47e','#caa25e','#a88248']; for(let y=20;y<=44;y++) for(let x=0;x<PW;x++){ const i=sc.indexOf(g[y][x]); if(i>=0 && (y>=26 || (x+y)%2===0 || y>=24&&x%2)) g[y][x]=bi[i]; } };
+  dipingi(g, oo(ell(24,18.6,11.4,11), poly([[12.8,18],[35.2,18],[37,38],[34,42],[30,40],[18,40],[14,42],[11,38]])), PF_RADICI);
+  // leggings neri e sneakers
+  gambeJeans(g, P16_SCARPE, PF_LEGG);
+  timbro(g, 17, 70, ['ppp'], {p:'#f08ab0'}); timbro(g, 28, 70, ['ppp'], {p:'#f08ab0'});
+  // maglia dello staff
+  dipingi(g, poly([[15.2,37],[16.4,34],[20,32.8],[28,32.8],[31.6,34],[32.8,37],[33,49.6],[24,51],[15,49.6]]), P16_MAGLIA);
+  dipingi(g, poly([[21.4,26],[26.6,26],[26.4,33],[24,34.4],[21.6,33]]), PF_ROSATA);
+  if(!cuore) timbro(g, 20, 38, LOGO_F, {W:'#d8d8e2'});
+  [[18,44],[29,42],[27,45],[19,40]].forEach(([x,y],i)=>px(g,x,y,i%2?'#ffffff':'#b8bcc8'));
+  // felpa a fiori annodata in vita, con le maniche che pendono
+  const fiori={hl:'#8ad0e2', b:'#4ea6c4', s1:'#3684a2', ol:'#163a4c'};
+  dipingi(g, poly([[14.4,47],[33.6,47],[34.4,51],[34.8,57],[31.6,54],[16.4,54],[13.2,57],[13.6,51]]), fiori);
+  dipingi(g, poly([[21.6,50.6],[24,50.6],[23,61],[19.8,60]]), fiori); dipingi(g, poly([[24,50.6],[26.4,50.6],[28.2,60],[25,61]]), fiori);
+  dipingi(g, ell(24,50.6,2.4,1.9), fiori);
+  for(let y=46;y<=62;y++) for(let x=12;x<=36;x++) if([fiori.b,fiori.hl,fiori.s1].includes(g[y][x])){ const h=(x*3+y*5)%11; if(h===0||h===3) g[y][x]='#f47aa8'; else if(h===6) g[y][x]='#f4f8fa'; else if(h===8) g[y][x]='#24506e'; }
+  // ciocche davanti
+  dipingi(g, poly([[13.6,18],[16.2,21],[16.6,32],[16.4,40],[13,42],[11.2,38],[12,28]]), PF_RADICI);
+  dipingi(g, poly([[34.4,18],[31.8,21],[31.4,32],[31.6,40],[35,42],[36.8,38],[36,28]]), PF_RADICI);
+  sfuma();
+  // braccia: lungo i fianchi, oppure le mani a cuore sul petto
+  if(cuore){
+    dipingi(g, tratto([[16,36],[12.8,41]],2.4), P16_MAGLIA); dipingi(g, tratto([[32,36],[35.2,41]],2.4), P16_MAGLIA);
+    dipingi(g, tratto([[12.8,41.6],[14.6,45.4],[19.8,42.4]],1.5), PF_ROSATA); dipingi(g, tratto([[35.2,41.6],[33.4,45.4],[28.2,42.4]],1.5), PF_ROSATA);
+    dipingi(g, oo(tratto([[24,46],[18.8,41.2],[18.8,38.4],[21,37],[24,39.6]],.85), tratto([[24,46],[29.2,41.2],[29.2,38.4],[27,37],[24,39.6]],.85)), PF_ROSATA);
+    timbro(g, 21, 40, ['rr.rr','rrrrr','.rrr.','..r..'], {r:'#ff5a86'});
+    timbro(g, 38, 12, ['.rr.rr.','rWrrrrr','rrrrrrr','.rrrrr.','..rrr..','...r...'], {r:'#ff4f7a', W:'#ffd0dc'});
+  } else {
+    dipingi(g, tratto([[16.2,35.8],[13.4,40.4]],2.4), P16_MAGLIA); dipingi(g, tratto([[13.4,41],[12.4,45.4],[13,49]],1.5), PF_ROSATA);
+    dipingi(g, tratto([[31.8,35.8],[34.6,40.4]],2.4), P16_MAGLIA); dipingi(g, tratto([[34.6,41],[35.6,45.4],[35,49]],1.5), PF_ROSATA);
+    for(let x=12;x<=14;x++) px(g,x,46,'#16141a');
+  }
+  // viso lungo
+  dipingi(g, oo(ell(24,20.4,8.8,9.2), ell(24,24.6,7.2,7)), PF_ROSATA);
+  dipingi(g, ee(ell(24,18.6,11.4,11), (x,y)=> y+.5 < 11.6 + 1.05*Math.max(0,Math.abs(x+.5-24)-2.4)), PF_RADICI);
+  timbro(g, 18, 9, ['..hh','.h..'], {h:'#a08064'});
+  // occhiali da sole sulla testa
+  timbro(g, 15, 7, ['.kkkkkk.kkkkkkkk.','kkbBBkkkkkbBBkkkk','.kbbBkk.kkbbBkkk.','..kkkk...kkkkk...'].map(r=>r.slice(0,18)), {k:'#1a2030', b:'#3a7a9a', B:'#8ad0e0'});
+  // occhi strizzati dalla risata, rughette, perla
+  timbro(g, 18, 17, ['.ccc','c...'], {c:'#7a5440'}); timbro(g, 26, 17, ['ccc.','...c'], {c:'#7a5440'});
+  if(cuore){ timbro(g, 18, 20, ['.kk.','k..k'], {k:'#3a241c'}); timbro(g, 26, 20, ['.kk.','k..k'], {k:'#3a241c'}); }
+  else { timbro(g, 18, 20, ['kkkk','.Bk.'], {k:'#3a241c', B:'#7aa6c0'}); timbro(g, 26, 20, ['kkkk','.kB.'], {k:'#3a241c', B:'#7aa6c0'}); }
+  [[16,20],[16,22],[31,20],[31,22],[18,24],[29,24]].forEach(([x,y])=>px(g,x,y,PF_ROSATA.s1));
+  timbro(g, 17, 23, ['bb'], {b:'#f09a8c'}); timbro(g, 29, 23, ['bb'], {b:'#f09a8c'});
+  px(g,24,21,PF_ROSATA.s1); px(g,24,22,PF_ROSATA.s1); px(g,23,23,PF_ROSATA.s2); px(g,25,23,PF_ROSATA.s2);
+  timbro(g, 19, 25, ['mmmmmmmmmm','mWWWWWWWWm','.mWWWWWWm.','..mnnnnm..','...mmmm...'], {m:'#9a3a40', W:'#ffffff', n:'#d8626e'});
+  px(g,16,26,'#ffffff'); px(g,31,26,'#ffffff');
+  return g;
+}
+
+// ---------------------------------------------------------------- DEBORA
+// caschetto rosso rame con la radice scura, occhialoni squadrati con le lenti azzurrate, viso tondo, figura morbida
+const PF_ROSSORAME = {hl:'#f08a4e', b:'#cc5a28', s1:'#a6421c', s2:'#823214', ol:'#3e1408'};
+function deboraF(posa){
+  const g=griglia(), mah = posa==='mah';
+  dipingi(g, oo(ell(24,18.8,12,10.8), poly([[12.2,18],[35.8,18],[37,29.6],[34.6,32.4],[13.4,32.4],[11,29.6]])), PF_ROSSORAME);
+  gambeJeans(g, P16_SCARPE, {hl:'#4e6a8a', b:'#345070', s1:'#263e5a', s2:'#1e3148', ol:'#0c1826'});
+  // figura morbida, maglia nera lunga
+  dipingi(g, poly([[13.4,37],[15,33.6],[19.6,32.6],[28.4,32.6],[33,33.6],[34.6,37],[35,44],[35,53.4],[24,54.8],[13,53.4],[13,44]]), P16_MAGLIA);
+  dipingi(g, poly([[21,27],[27,27],[27.4,33],[24,35],[20.6,33]]), PF_ROSATA);
+  timbro(g, 20, 39, LOGO_F, {W:'#d8d8e2'});
+  [[17,46],[30,45],[27,49],[19,50],[23,47],[31,51]].forEach(([x,y],i)=>px(g,x,y,i%2?'#ffffff':'#b8bcc8'));
+  // braccia con i tatuaggi; in MAH! allarga le mani
+  dipingi(g, tratto([[15.2,35.8],[12.2,40.4]],2.7), P16_MAGLIA); dipingi(g, tratto([[32.8,35.8],[35.8,40.4]],2.7), P16_MAGLIA);
+  if(mah){
+    dipingi(g, tratto([[12.2,41],[11,44.6],[6.6,41.4]],1.8), PF_ROSATA); dipingi(g, tratto([[35.8,41],[37,44.6],[41.4,41.4]],1.8), PF_ROSATA);
+    dipingi(g, oo(ell(5.2,39.8,2.4,1.7), tratto([[4.6,39],[3.2,37.6]],.7)), PF_ROSATA); dipingi(g, oo(ell(42.8,39.8,2.4,1.7), tratto([[43.4,39],[44.8,37.6]],.7)), PF_ROSATA);
+  } else {
+    dipingi(g, tratto([[12.2,41],[11.2,45.6],[11.6,50]],1.8), PF_ROSATA); dipingi(g, tratto([[35.8,41],[36.8,45.6],[36.4,50]],1.8), PF_ROSATA);
+    for(let x=10;x<=13;x++) px(g,x,47,'#16141a'); for(let x=35;x<=38;x++) px(g,x,47,'#f0e04a');
+  }
+  [[12,43],[11,44],[36,43],[37,44]].forEach(([x,y])=>px(g,x,y,'#6a6478'));
+  // viso tondo
+  dipingi(g, oo(ell(24,20.8,9.4,9.4), ell(24,24,8.6,6.8)), PF_ROSATA);
+  // caschetto: riga in mezzo, le due bande fino alla mascella
+  dipingi(g, ee(ell(24,18.8,12,10.8), (x,y)=> y+.5 < 11.2 + .9*Math.max(0,Math.abs(x+.5-24)-1.6)), PF_ROSSORAME);
+  dipingi(g, poly([[12.4,18],[15.6,17],[16.4,24],[16.2,31],[13.2,32.6],[10.8,30],[11.4,23]]), PF_ROSSORAME);
+  dipingi(g, poly([[35.6,18],[32.4,17],[31.6,24],[31.8,31],[34.8,32.6],[37.2,30],[36.6,23]]), PF_ROSSORAME);
+  for(let x=20;x<=28;x++) for(let y=8;y<=11;y++) if(Math.abs(x-24)<=(11-y)+1 && Object.values(PF_ROSSORAME).slice(0,4).includes(g[y][x])) g[y][x]=(x+y)%3?'#5a3426':'#70432e';
+  timbro(g, 15, 11, ['..hh','.h..','h...'], {h:'#ffae72'}); timbro(g, 13, 23, ['h','h','h'], {h:'#f8a060'}); timbro(g, 34, 23, ['h','h','h'], {h:'#f8a060'});
+  // sopracciglia, occhialoni a gatto con le lenti azzurrate
+  const sy = mah ? 14 : 16;
+  timbro(g, 17, sy, ['.ccc','c...'], {c:'#7a4428'}); timbro(g, 27, mah ? 15 : 16, ['ccc.','...c'], {c:'#7a4428'});
+  for(let y=19;y<=23;y++) for(let x=16;x<=32;x++) if(x!==24) px(g,x,y, y<21 ? '#a8c4d4' : '#d0dce0');
+  timbro(g, 19, 20, mah ? ['.kW','.kk'] : ['Wk.','kk.'], {k:'#2a2420', W:'#ffffff'}); timbro(g, 28, 20, mah ? ['.kW','.kk'] : ['Wk.','kk.'], {k:'#2a2420', W:'#ffffff'});
+  cornice(g, 15, 18, 23, 24, '#14161e'); cornice(g, 25, 18, 33, 24, '#14161e'); px(g,24,19,'#14161e'); px(g,24,20,'#14161e');
+  px(g,14,18,'#14161e'); px(g,34,18,'#14161e'); [[17,20],[27,20]].forEach(([x,y])=>px(g,x,y,'#ffffff'));
+  for(let y=19;y<=20;y++) if(g[y][24]!=='#14161e') px(g,24,y,PF_ROSATA.b);
+  px(g,23,25,PF_ROSATA.s2); px(g,25,25,PF_ROSATA.s2); px(g,24,24,PF_ROSATA.s1);
+  timbro(g, 17, 26, ['bb'], {b:'#f09a8c'}); timbro(g, 30, 26, ['bb'], {b:'#f09a8c'});
+  if(mah) timbro(g, 21, 27, ['....mm','.mmm..','m.....'], {m:'#a03a40'});
+  else timbro(g, 20, 26, ['m......m','mmmmmmmm','.mWWWWm.','..mmmm..'], {m:'#a03a40', W:'#ffffff'});
+  // orecchini a cerchio d'argento
+  timbro(g, 14, 27, ['.y.','y.y','.y.'], {y:'#e8ecf2'}); timbro(g, 32, 27, ['.y.','y.y','.y.'], {y:'#e8ecf2'});
+  return g;
+}
+
+// ---------------------------------------------------------------- HINEKE
+// gran cofana biondo-cenere vaporosa, viso magro e segnato, naso importante, piumino a disegni di brina
+const PF_CENERE = {hl:'#f0dcae', b:'#d2b482', s1:'#b09262', s2:'#8e744c', ol:'#7a6038'};
+const PF_ANZIANA= {hl:'#f2c4a6', b:'#d8a084', s1:'#bc8268', s2:'#9c6650', ol:'#56301e'};
+const PF_BRINA  = {hl:'#ffffff', b:'#e6ecf2', s1:'#b8c6d6', s2:'#94a6bc', ol:'#3a4a62'};
+function inelkeF(posa){
+  const g=griglia(), dito = posa==='dito';
+  // cofana: più alta e più gonfia a destra, come nella foto
+  const cofana = oo(ell(24,15.6,12.4,9.6), ell(16.4,12.4,5.4,5.2), ell(23,8.4,6.4,4.8), ell(31,10.4,5.6,5.6), ell(34.4,16.4,3.8,6), ell(13.4,17,3.2,4.6));
+  dipingi(g, cofana, PF_CENERE);
+  // pantaloni scuri e scarpe comode
+  gambeJeans(g, P16_CUOIO, {hl:'#5a5a6a', b:'#42424e', s1:'#32323c', s2:'#282830', ol:'#101016'});
+  // piumino trapuntato
+  dipingi(g, poly([[12.6,38],[14.4,34],[19,32.4],[29,32.4],[33.6,34],[35.4,38],[35.8,52],[24,53.4],[12.2,52]]), PF_BRINA);
+  dipingi(g, tratto([[14.6,36.4],[11.6,42],[11.4,46.4]],3), PF_BRINA);
+  if(dito) dipingi(g, tratto([[33.4,36.4],[38.6,36.4],[39.6,30.6]],3), PF_BRINA); else dipingi(g, tratto([[33.4,36.4],[36.4,42],[36.6,46.4]],3), PF_BRINA);
+  for(let y=28;y<=53;y++) for(let x=6;x<=43;x++) if([PF_BRINA.b,PF_BRINA.hl,PF_BRINA.s1,PF_BRINA.s2].includes(g[y][x])){
+    const h=(x*7+y*y*3+x*y)%13; if(y%6===3) g[y][x]='#8ea2ba'; else if(h<2) g[y][x]='#6e88a8'; else if(h<4) g[y][x]='#9cb4cc'; }
+  // collo alto con il bordo azzurro e la zip rossa
+  dipingi(g, poly([[21.4,28],[26.6,28],[26.4,34],[21.6,34]]), PF_ANZIANA);
+  dipingi(g, poly([[17,33.4],[19.6,30.4],[23.6,37.6],[21,38.4]]), {hl:'#9cc0e6', b:'#6a94c4', s1:'#4e76a4', ol:'#263e5e'}); dipingi(g, poly([[31,33.4],[28.4,30.4],[24.4,37.6],[27,38.4]]), {hl:'#9cc0e6', b:'#6a94c4', s1:'#4e76a4', ol:'#263e5e'});
+  for(let y=38;y<=52;y++) px(g,24,y,y%2?'#d83a4a':'#a82a3a'); px(g,24,39,'#ff6a76'); px(g,23,40,'#ff6a76');
+  // mani
+  dipingi(g, ell(11.4,49.6,2,2.1), PF_ANZIANA);
+  if(dito){ dipingi(g, oo(ell(39.8,26.6,2.3,2.2), tratto([[39.2,25],[39.2,20.6]],.85)), PF_ANZIANA); px(g,41,26,PF_ANZIANA.s2); px(g,41,28,PF_ANZIANA.s2); }
+  else dipingi(g, ell(36.6,49.6,2,2.1), PF_ANZIANA);
+  // viso magro, zigomi e mento
+  dipingi(g, ell(33,23.4,1.5,2.4), PF_ANZIANA);
+  dipingi(g, oo(ell(24,20.4,8.6,9), ell(24,25,7,6.8)), PF_ANZIANA);
+  dipingi(g, ee(cofana, (x,y)=> y+.5 < 12.6 + (x<24?1.6:0) + 7.6*(Math.abs(x+.5-24)/9.4)**3), {...PF_CENERE, ol:'#9c7c50'});
+  // riccioli: pennellate chiare e scure
+  // ciocche pettinate all'indietro: archi chiari e scuri che partono dalla fronte
+  const inCofana=c=>Object.values(PF_CENERE).slice(0,4).includes(c);
+  for(let k=0;k<9;k++){ const a=Math.PI*(1.02+k*.12), col=k%2?'#a4854f':'#f6e6bc'; for(let r=8;r<15;r+=.4){ const b=a+(r-8)*.035, x=Math.floor(24+Math.cos(b)*r*1.02), y=Math.floor(18+Math.sin(b)*r*.98); if(g[y]&&inCofana(g[y][x])) g[y][x]=col; } }
+  [[12,7],[9,13],[20,2],[28,3],[37,8],[39,14],[34,4]].forEach(([x,y])=>{ if(!g[y][x]) px(g,x,y,'#c8aa78'); });   // capelli ribelli
+  // sopracciglia rade, occhi piccoli, borse, rughe
+  timbro(g, 17, 17, ['.aaa','a...'], {a:'#a07a5c'}); timbro(g, 27, 17, ['aaa.','...a'], {a:'#a07a5c'});
+  timbro(g, 18, 19, ['llll','Wkk.','.kk.'], {k:'#3a2620', W:'#ffffff', l:'#8a5844'}); timbro(g, 26, 19, ['llll','.kkW','.kk.'], {k:'#3a2620', W:'#ffffff', l:'#8a5844'});
+  [[18,22],[19,22],[20,22],[27,22],[28,22],[29,22],[19,25],[19,26],[18,27],[28,25],[29,26],[29,27],[22,15],[23,15],[25,15],[26,15],[17,24],[30,24]].forEach(([x,y],i)=>px(g,x,y,i%3?PF_ANZIANA.s1:PF_ANZIANA.s2));
+  timbro(g, 22, 20, ['.ss.','.Hs.','.Hs.','HHsS','SssS'], {s:PF_ANZIANA.s1, H:PF_ANZIANA.hl, S:PF_ANZIANA.s2});
+  if(dito) timbro(g, 21, 26, ['.mmmmm.','mMMMMMm','mMnnnMm','.mmmmm.'], {m:'#8a3a3a', M:'#5a1a20', n:'#d8707a'});
+  else timbro(g, 21, 27, ['mmmmmm','.nnnn.'], {m:'#8a3a3a', n:'#c87a74'});
+  px(g,33,26,P16_ORO[0]); px(g,33,27,P16_ORO[1]);
+  return g;
+}
+
+// ---------------------------------------------------------------- NINA
+// testa stretta e muso lungo, naso grosso, orecchie larghe attaccate alte, cucciolona con le zampe lunghe
+const PF_CACAO  = {hl:'#7c5342', b:'#563427', s1:'#43271d', s2:'#341d15', ol:'#140907'};
+const PF_CACAO_D= {hl:'#4e3024', b:'#371f17', s1:'#2a1610', ol:'#120806'};
+const PF_CACAO_M= {hl:'#b08c78', b:'#8a6450', s1:'#6e4a3a', s2:'#58382b', ol:'#2a1610'};
+function ninaF(posa){
+  const g=griglia(48), felice = posa==='felice';
+  const ruota = felice ? ruotaPunti(32,41,-28) : P=>P;
+  dipingi(g, tratto(ruota([[32,41.4],[37,41],[41,38.6],[43.4,35]]),1.6), PF_CACAO);
+  // cosce, corpo snello, petto lucido
+  dipingi(g, ell(15.4,41,5,4.8), PF_CACAO_D); dipingi(g, ell(33,41,5.4,4.8), PF_CACAO_D);
+  dipingi(g, poly([[15,45],[14.4,36],[15.8,28],[19,23],[29,23],[32.2,28],[33.6,36],[33,45]]), PF_CACAO);
+  // zampe anteriori lunghe e dritte, piedi
+  dipingi(g, tratto([[20,31],[19.4,43]],2.1), PF_CACAO); dipingi(g, tratto([[28,31],[28.6,43]],2.1), PF_CACAO);
+  [[19,45,3],[29,45,3],[12.4,45.2,3],[35.8,45.2,3]].forEach(([x,y,r])=>dipingi(g, ell(x,y,r,1.6), PF_CACAO));
+  [18,20,28,30,12,36].forEach(x=>px(g,x,45,'#120806'));
+  timbro(g, 22, 28, ['.hh.','h..h','.hh.'], {h:'#6a4638'});
+  // orecchie: in "felice" si alzano un po'
+  const orL = felice ? [[17,8],[12,8.6],[7.4,13.6],[6.8,18],[10.4,19.6],[14.6,18],[17,14]] : [[17.4,7.6],[12.6,8.6],[9.4,14],[8,20.4],[10.4,23.4],[14,22],[16.8,16]];
+  dipingi(g, poly(orL), PF_CACAO_D); dipingi(g, poly(orL.map(([x,y])=>[48-x,y])), PF_CACAO_D);
+  // testa stretta che si allunga nel muso
+  dipingi(g, oo(ell(24,12,8.6,8), poly([[16,12],[32,12],[31,22],[17,22]])), PF_CACAO);
+  timbro(g, 19, 6, ['..hhhh','.h....'], {h:'#8a6252'}); for(let y=8;y<=14;y++) px(g,24,y,y%2?'#5a382c':'#50301f');
+  // muso lungo, lingua che esce dalla bocca, naso grosso
+  const lt = felice ? 33 : 29.6;
+  dipingi(g, oo(ell(24,20.4,6.2,4.6), ell(24,16.6,4.4,3.6)), PF_CACAO_M);
+  dipingi(g, poly([[21,21.4],[20.8,lt-2],[23,lt],[25.4,lt],[27.2,lt-2],[27,21.4]]), P16_LINGUA);
+  for(let y=23;y<lt-1;y++) px(g,24,y,'#c9566a');
+  timbro(g, 18, 19, ['k..........k','.kk..kk..kk.','..kkkkkkkk..'], {k:'#1a0a06'});
+  dipingi(g, ell(24,16.2,3,2.1), {hl:'#6e564e', b:'#3a241e', s1:'#26140f', ol:'#120806'});
+  px(g,22,16,'#0e0604'); px(g,25,16,'#0e0604'); px(g,23,14,'#a08a80'); px(g,24,14,'#8a726a');
+  timbro(g, 18, 8, ['.dd','d..'], {d:'#22100a'}); timbro(g, 27, 8, ['dd.','..d'], {d:'#22100a'});
+  if(felice){ timbro(g, 17, 11, ['.oo.','o..o'], {o:'#0e0604'}); timbro(g, 27, 11, ['.oo.','o..o'], {o:'#0e0604'}); }
+  else { const oc=['.ooo.','oaKWo','oaKao','.ooo.']; timbro(g, 16, 10, oc, {o:'#140806', a:'#c88a3a', K:'#0e0604', W:'#ffffff'}); timbro(g, 27, 10, oc, {o:'#140806', a:'#c88a3a', K:'#0e0604', W:'#ffffff'}); }
+  return g;
+}
+
+
+// ============================================================================
+//  DISEGNI NUOVI DEL SECONDO GIOCO
+//  Natasha e Pacifico (dagli sprite a 8 bit), i caratteri, i mezzi, i luoghi.
+//  Usa gli attrezzi dello studio 16 bit: griglia, ell, poly, tratto, dipingi...
+// ============================================================================
+
+// ---------------------------------------------------------------- NATASHA
+// bionda, caschetto alla mascella con la frangetta, maglia nera, jeans e anfibi
+const PN_BIONDO = {hl:'#fff0b0', b:'#f0d070', s1:'#d0a848', s2:'#a88032', ol:'#5a3e12'};
+function natashaF(posa){
+  const g=griglia(), ride = posa==='ride';
+  dipingi(g, oo(ell(24,18.4,11.8,10.8), poly([[12.4,18],[35.6,18],[36.6,29],[34.4,31.6],[13.6,31.6],[11.4,29]])), PN_BIONDO);
+  gambeJeans(g, P16_ANFIBI, PF_JEANSC);
+  dipingi(g, poly([[17.8,61],[23.4,61],[23.4,69],[17.8,69]]), P16_ANFIBI); dipingi(g, poly([[24.6,61],[30.2,61],[30.2,69],[24.6,69]]), P16_ANFIBI);
+  dipingi(g, poly([[15.2,37],[16.4,34],[20,32.8],[28,32.8],[31.6,34],[32.8,37],[33.2,49.6],[24,51],[14.8,49.6]]), P16_MAGLIA);
+  dipingi(g, poly([[21.4,26],[26.6,26],[26.4,33],[24,34.4],[21.6,33]]), PF_ROSA);
+  timbro(g, 20, 38, LOGO_F, {W:'#d8d8e2'});
+  [[18,45],[29,44],[26,47],[20,47]].forEach(([x,y],i)=>px(g,x,y,i%2?'#ffffff':'#b8bcc8'));
+  dipingi(g, tratto([[16.2,35.8],[13.4,40.4]],2.4), P16_MAGLIA); dipingi(g, tratto([[13.4,41],[12.4,45.4],[13,49]],1.6), PF_ROSA);
+  dipingi(g, tratto([[31.8,35.8],[34.6,40.4]],2.4), P16_MAGLIA);
+  dipingi(g, tratto(ride ? [[34.6,40.8],[38.6,38],[39.4,32]] : [[34.6,41],[35.6,45.4],[35,49]],1.6), PF_ROSA);
+  dipingi(g, oo(ell(24,20.6,9.2,9.2), ell(24,24,8,6.8)), PF_ROSA);
+  // frangetta e le due bande del caschetto
+  dipingi(g, ee(ell(24,18.4,11.8,10.8), (x,y)=> y+.5 < 15.4 + (x%3===0?1:0)), PN_BIONDO);
+  dipingi(g, poly([[12.6,15],[15.8,15],[16.4,23],[16,30],[13.4,31.8],[11.2,29],[11.8,22]]), PN_BIONDO);
+  dipingi(g, poly([[35.4,15],[32.2,15],[31.6,23],[32,30],[34.6,31.8],[36.8,29],[36.2,22]]), PN_BIONDO);
+  timbro(g, 17, 10, ['..hhhh','.h....'], {h:'#fffbe0'});
+  timbro(g, 18, 17, ['cccc'], {c:'#b08a48'}); timbro(g, 26, 17, ['cccc'], {c:'#b08a48'});
+  if(ride){ timbro(g, 18, 20, ['.kk.','k..k'], {k:'#2a1e18'}); timbro(g, 26, 20, ['.kk.','k..k'], {k:'#2a1e18'}); }
+  else { timbro(g, 18, 19, ['kkkk','.WB.','.BB.'], {k:'#3a2a1e', W:'#ffffff', B:'#3a6a8a'}); timbro(g, 26, 19, ['kkkk','.WB.','.BB.'], {k:'#3a2a1e', W:'#ffffff', B:'#3a6a8a'}); }
+  timbro(g, 17, 24, ['bb'], {b:'#f2a090'}); timbro(g, 29, 24, ['bb'], {b:'#f2a090'});
+  px(g,24,23,PF_ROSA.s1); px(g,23,24,PF_ROSA.s2); px(g,25,24,PF_ROSA.s2);
+  if(ride) timbro(g, 20, 26, ['mmmmmmmm','mWWWWWWm','.mnnnnm.','..mmmm..'], {m:'#a83a4a', W:'#ffffff', n:'#e07080'});
+  else timbro(g, 21, 27, ['m....m','.pppp.'], {m:'#b84a5e', p:'#d86a7a'});
+  return g;
+}
+
+// ---------------------------------------------------------------- PACIFICO
+// anziano, gran cofana grigio-bianca, nasone, sopracciglia folte, giacca verde sulla camicia bianca
+const PN_CANUTO = {hl:'#ffffff', b:'#d8d8da', s1:'#b0b0b6', s2:'#8e8e98', ol:'#4a4a54'};
+const PN_LODEN  = {hl:'#5e8a5a', b:'#416a42', s1:'#305234', s2:'#264228', ol:'#101e12'};
+function pacificoF(posa){
+  const g=griglia(), ride = posa==='ride';
+  const cofana = oo(ell(24,13.6,12.4,8.4), ell(15,13.6,4.6,5.6), ell(33,13.6,4.6,5.6), ell(19,7.6,5,3.8), ell(28.6,7.4,5.4,4));
+  dipingi(g, cofana, PN_CANUTO);
+  gambeJeans(g, P16_CUOIO, {hl:'#6a6258', b:'#4e483f', s1:'#3c3730', s2:'#302c26', ol:'#16130f'});
+  dipingi(g, poly([[13,37],[14.6,33.6],[19.4,32.4],[28.6,32.4],[33.4,33.6],[35,37],[35,50.6],[24,52],[13,50.6]]), PN_LODEN);
+  dipingi(g, poly([[20.4,32],[27.6,32],[25.6,46],[22.4,46]]), P16_BIANCO, false);
+  dipingi(g, poly([[21.2,27],[26.8,27],[26.8,32.8],[21.2,32.8]]), PF_RUBIC);
+  dipingi(g, poly([[17.6,32],[20.8,31.6],[23.2,44],[18.6,39]]), PN_LODEN); dipingi(g, poly([[30.4,32],[27.2,31.6],[24.8,44],[29.4,39]]), PN_LODEN);
+  for(let y=45;y<=50;y++) px(g,24,y,PN_LODEN.s2); [47,50].forEach(y=>px(g,25,y,'#d8b060'));
+  dipingi(g, tratto([[14.8,35.8],[12,41.6],[12,46]],2.8), PN_LODEN); dipingi(g, ell(12,48.6,2.3,2.3), PF_RUBIC);
+  dipingi(g, tratto([[33.2,35.8],[36,41.6],[36,46]],2.8), PN_LODEN); dipingi(g, ell(36,48.6,2.3,2.3), PF_RUBIC);
+  dipingi(g, ell(13.8,22.6,1.8,2.6), PF_RUBIC); dipingi(g, ell(34.2,22.6,1.8,2.6), PF_RUBIC);
+  dipingi(g, oo(ell(24,20,9.6,9), ell(24,24.4,8.8,7)), PF_RUBIC);
+  dipingi(g, ee(cofana, (x,y)=> y+.5 < 11.6 + 7*(Math.abs(x+.5-24)/10.4)**3), PN_CANUTO);
+  [[14,9],[17,6],[21,5],[25,7],[29,5],[32,8],[35,12],[13,14],[20,9],[30,10]].forEach(([x,y],i)=>{ px(g,x,y,i%2?'#ffffff':'#9a9aa4'); px(g,x+1,y+1,i%2?'#ffffff':'#9a9aa4'); });
+  timbro(g, 16, 16, ['.ccccc','cccccc'], {c:'#c4c4ca'}); timbro(g, 26, 16, ['ccccc.','cccccc'], {c:'#c4c4ca'});
+  if(ride){ timbro(g, 18, 20, ['.k.','k.k'], {k:'#2a1e18'}); timbro(g, 28, 20, ['.k.','k.k'], {k:'#2a1e18'}); }
+  else { timbro(g, 18, 19, ['Wk','kk'], {k:'#2a1e18', W:'#ffffff'}); timbro(g, 28, 19, ['Wk','kk'], {k:'#2a1e18', W:'#ffffff'}); }
+  // bocca prima, il nasone sopra a tutto
+  if(ride) timbro(g, 18, 26, ['mmmmmmmmmmmm','mWWWWWWWWWWm','.mnnnnnnnnm.','..mmmmmmmm..'], {m:'#7a2a24', W:'#ffffff', n:'#d06a6a'});
+  else timbro(g, 20, 28, ['mmmmmmmm'], {m:'#8a3a30'});
+  dipingi(g, oo(tratto([[24,18],[24,22]],1.6), ell(24,24,4.2,3.4)), {hl:'#ffc8b0', b:'#e8927a', s1:'#cc7460', s2:'#b05c4c', ol:'#8a4234'});
+  px(g,22,23,'#ffe4d8'); px(g,22,26,'#8a4234'); px(g,26,26,'#8a4234');
+  return g;
+}
+
+// ============================================================================
+//  CARATTERI 5 x 7 (una colonna per numero, bit basso in alto)
+// ============================================================================
+const CARATTERI = {
+ A:'7E1111117E',B:'7F49494936',C:'3E41414122',D:'7F4141413E',E:'7F49494941',F:'7F09090901',G:'3E41415173',H:'7F0808087F',I:'00417F4100',
+ J:'2040413F01',K:'7F08142241',L:'7F40404040',M:'7F021C027F',N:'7F0408107F',O:'3E4141413E',P:'7F09090906',Q:'3E4151215E',R:'7F09192946',
+ S:'2649494932',T:'03017F0103',U:'3F4040403F',V:'1F2040201F',W:'3F4038403F',X:'6314081463',Y:'0304780403',Z:'6159494D43',
+ 0:'3E5149453E',1:'00427F4000',2:'7249494946',3:'2141494D33',4:'1814127F10',5:'2745454539',6:'3C4A494931',7:'4121110907',8:'3649494936',9:'464949291E',
+ '!':'00005F0000',"'":'0000070000',',':'0050300000','.':'0060600000','?':'0201590906',':':'0036360000','-':'0808080808','+':'08083E0808','/':'2010080402','=':'1414141414','#':'147F147F14' };
+const scritteFatte = new Map();
+// una scritta come immagine; con il bordo "ol" attorno se richiesto
+function scritta(s, col, scala=1, ol=null){
+  s=String(s).toUpperCase(); const k=s+'|'+col+'|'+scala+'|'+ol; let c=scritteFatte.get(k); if(c) return c;
+  if(scritteFatte.size>400) scritteFatte.clear();
+  const m=ol?1:0; c=document.createElement('canvas'); c.width=(s.length*6-1+2*m)*scala; c.height=(7+2*m)*scala; const x=c.getContext('2d');
+  const giro=(dx,dy)=>[...s].forEach((ch,i)=>{ const h=CARATTERI[ch]; if(!h) return;
+    for(let a=0;a<5;a++){ const v=parseInt(h.substr(a*2,2),16); for(let b=0;b<7;b++) if(v>>b&1) x.fillRect((i*6+a+m+dx)*scala,(b+m+dy)*scala,scala,scala); } });
+  if(ol){ x.fillStyle=ol; for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) giro(dx,dy); }
+  x.fillStyle=col; giro(0,0); scritteFatte.set(k,c); return c;
+}
+
+// ============================================================================
+//  I MEZZI — visti di lato, girati verso destra; il guidatore guarda noi
+// ============================================================================
+// stesso modo di dipingere dello studio, ma su griglie di qualunque larghezza
+function pittore(w,h){
+  const g=Array.from({length:h},()=>Array(w).fill(null));
+  const p={ w,h,g,
+    punto(x,y,c){ x=Math.round(x); y=Math.round(y); if(x>=0&&y>=0&&x<w&&y<h) g[y][x]=c; },
+    rett(x,y,ww,hh,c){ for(let j=y;j<y+hh;j++) for(let i=x;i<x+ww;i++) p.punto(i,j,c); },
+    forma(f,c){ const d=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&f(x,y), m=[];
+      for(let y=0;y<h;y++){ m.push([]); for(let x=0;x<w;x++) m[y].push(d(x,y)); }
+      const in_=(x,y)=>y>=0&&y<h&&x>=0&&x<w&&m[y][x];
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+        if(!in_(x,y)){ if(c.ol&&(in_(x-1,y)||in_(x+1,y)||in_(x,y-1)||in_(x,y+1))) g[y][x]=c.ol; continue; }
+        g[y][x] = c.s2&&!in_(x+1,y+1) ? c.s2 : c.s1&&(!in_(x+2,y+2)||!in_(x,y+3)) ? c.s1 : c.hl&&(!in_(x-1,y-1)||!in_(x,y-2)) ? c.hl : c.b; } },
+    ruota(x,y,r){ p.forma(ell(x,y,r,r), {hl:'#4a4a54',b:'#2a2a32',s1:'#1c1c22',ol:'#08080c'}); p.forma(ell(x,y,r*.5,r*.5), {hl:'#f4f6fa',b:'#b8bec8',s1:'#8a929e',ol:'#4a505c'}); },
+    tela(){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d');
+      g.forEach((r,j)=>r.forEach((v,i)=>{ if(v){ x.fillStyle=v; x.fillRect(i,j,1,1); } })); return c; } };
+  return p;
+}
+const VETRO='#2c3a52';
+const vernice=(hl,b,s1,s2,ol)=>({hl,b,s1,s2,ol});
+const V_ARGENTO=vernice('#eef0f4','#b6bcc6','#8e95a2','#6e7582','#2a2e38'), V_BIANCO=vernice('#ffffff','#eceef0','#c8ccd2','#a4aab4','#3a4048'),
+      V_CELESTE=vernice('#c4ecf4','#7cc4d8','#5aa2b8','#468498','#1c3e4a'), V_VESPA=vernice('#ffe9a8','#f2c14e','#d09a30','#a87820','#4a3208');
+
+// Ogni mezzo: misure, disegno, vetro dove si affaccia chi guida (x,y,w,h), scritta, ruote, ingombro, corsie lente
+const MEZZI = {
+  // il fuoristrada di Rambo
+  rambo: { w:114, h:68, chi:'rambo', vetro:[49,9,31,27], testo:['PAGODA',6,38,'#e0408a'], ruote:[[21,57],[92,57]], disegna(p){
+    p.forma(poly([[2,36],[46,36],[46,57],[2,57]]), V_ARGENTO);
+    p.forma(poly([[45,9],[49,4],[80,4],[86,20],[88,36],[110,39],[112,57],[45,57]]), V_ARGENTO);
+    p.rett(0,52,8,4,'#5a606c'); p.rett(106,51,8,5,'#5a606c'); p.rett(107,42,5,5,'#ffe98a'); p.rett(1,39,3,5,'#e0483e');
+    p.rett(47,39,1,17,'#6e7582'); p.rett(83,39,1,17,'#6e7582'); p.rett(52,41,5,2,'#4a505c');
+    p.rett(2,33,42,3,'#4a505c'); p.ruota(21,57,9.6); p.ruota(92,57,9.6); } },
+  // il furgone dell'idraulico, con i tubi sul tetto
+  valentini: { w:136, h:74, chi:'valentini', vetro:[95,16,29,26], testi:[['VALENTINI',20,18,'#2a5aa8'],['TERMOIDRAULICA',5,30,'#d8483a']], ruote:[[24,64],[112,64]], disegna(p){
+    p.forma(tratto([[8,4],[88,4]],2), {hl:'#ffd0a0',b:'#d8905a',s1:'#a8643a',ol:'#4a2410'}); p.forma(tratto([[14,8],[82,8]],1.2), P16_ACCIAIO);
+    p.forma(poly([[2,11],[116,11],[126,30],[133,44],[134,63],[2,63]]), V_BIANCO);
+    p.rett(3,46,129,4,'#4a86d0'); p.rett(3,50,129,1,'#2a5aa8'); p.rett(92,14,1,48,'#a4aab4'); p.rett(96,52,5,2,'#5a606c');
+    p.rett(129,50,5,5,'#ffe98a'); p.rett(1,50,3,6,'#e0483e'); p.ruota(24,64,8.6); p.ruota(112,64,8.6); } },
+  // l'Ape di Francè, che perde vernice
+  france: { w:88, h:72, chi:'france', lento:true, gocce:true, vetro:[47,12,31,28], testo:null, ruote:[[16,63],[70,63]], disegna(p){
+    p.forma(tratto([[2,22],[44,12]],1), P16_LEGNO); p.forma(tratto([[2,28],[44,18]],1), P16_LEGNO);
+    for(let k=0;k<5;k++) p.rett(6+k*8,21-k*2,1,6,'#a06a36');
+    p.forma(poly([[12,26],[24,26],[23,38],[13,38]]), V_BIANCO); p.forma(poly([[28,28],[38,28],[37,38],[29,38]]), {hl:'#ff9a8a',b:'#e05a4a',s1:'#b83a30',ol:'#4a1410'});
+    p.forma(poly([[2,37],[44,37],[44,61],[2,61]]), V_CELESTE);
+    p.forma(poly([[43,14],[48,7],[74,7],[82,24],[85,44],[85,61],[43,61]]), V_CELESTE);
+    [[6,8,'#f4f0e6'],[13,13,'#f4f0e6'],[19,6,'#f2c14e'],[26,15,'#e05a4a'],[32,9,'#f4f0e6'],[38,5,'#7acf6a']].forEach(([x,l,c])=>{ p.rett(x,36,4,3,c); p.rett(x+1,38,2,l,c); });
+    p.rett(79,46,5,5,'#ffe98a'); p.rett(48,44,4,2,'#468498'); p.ruota(16,63,7.4); p.ruota(70,63,7.4); } },
+  // il motorino di Pacifico: lui a mezzo busto dietro al manubrio
+  pacifico: { w:66, h:86, chi:'pacifico', lento:true, dietro:[7,0,52], ruote:[[13,76],[54,76]], disegna(p){ motorino(p,V_VESPA); } },
+  // il monopattino di Hineke: si vede tutta
+  hineke: { w:58, h:84, chi:'inelke', lento:true, dietro:[1,0,76], ruote:[[9,79],[50,79]], disegna(p){
+    p.forma(poly([[6,73],[46,73],[46,77],[6,77]]), {hl:'#7af0b0',b:'#2ec47c',s1:'#1e9a5e',ol:'#0a3a24'});
+    p.forma(tratto([[50,77],[46,46]],1.1), P16_ACCIAIO); p.forma(tratto([[39,46],[50,44]],1.2), {b:'#2a2a32',hl:'#5a5a66',ol:'#08080c'});
+    p.rett(48,48,3,3,'#ffe98a'); p.ruota(9,79,4); p.ruota(50,79,4); } }
+};
+function motorino(p,v){
+  p.forma(tratto([[49,44],[54,74]],1.6), P16_ACCIAIO);
+  p.forma(poly([[4,62],[8,52],[34,50],[36,66],[44,68],[44,74],[26,75],[6,73]]), v);
+  p.forma(poly([[43,46],[49,44],[54,66],[50,72],[44,72]]), v);
+  p.forma(poly([[8,48],[34,47],[35,52],[7,53]]), {hl:'#7a5040',b:'#5a382c',s1:'#42281e',ol:'#1a0e0a'});
+  p.forma(tratto([[42,42],[51,40]],1.4), {b:'#2a2a32',hl:'#5a5a66',ol:'#08080c'}); p.forma(ell(53,46,2.8,2.8), {b:'#fff0a8',hl:'#ffffff',ol:'#5a4a1a'});
+  p.rett(2,60,3,4,'#e0483e'); p.ruota(13,76,7.4); p.ruota(54,76,7.4);
+}
+// i clienti hanno anche altri mezzi: cosi' la strada e' piena di facce note, senza vedere sempre le stesse scene
+const VERNICI_CLIENTI = { rambo:vernice('#a8b48a','#6e7e52','#55633e','#424e30','#1a2012'), valentini:vernice('#a4d0f4','#5a96d0','#4276ac','#305a88','#12263e'),
+  france:vernice('#ffd0a0','#ee9448','#c47030','#965222','#40200a'), pacifico:vernice('#a0dcae','#4aa468','#36804e','#28623c','#0e2818'), hineke:vernice('#ffc8dc','#ea7ca4','#c45a82','#984264','#40182a') };
+for(const [n,v] of Object.entries(VERNICI_CLIENTI)){ const chi=n==='hineke'?'inelke':n;
+  MEZZI['auto_'+n]={ w:96, h:66, chi, cliente:n, vetro:[45,10,29,26], ruote:[[21,57],[77,57]], disegna(p){
+    p.forma(poly([[3,38],[10,35],[18,9],[24,5],[70,5],[77,10],[84,35],[92,40],[94,57],[2,57]]), v);
+    p.forma(poly([[17,34],[23,11],[39,11],[39,34]]), {b:VETRO,hl:'#5a7298',s1:'#1e2a3e',ol:v.s2}); p.rett(41,9,1,46,v.s2); p.rett(76,37,1,18,v.s2); p.rett(45,40,5,2,v.s2);
+    p.rett(88,43,5,5,'#ffe98a'); p.rett(2,42,3,5,'#e0483e'); p.rett(1,53,6,3,'#5a606c'); p.rett(89,53,6,3,'#5a606c'); p.ruota(21,57,8); p.ruota(77,57,8); } };
+  if(n!=='pacifico') MEZZI['moto_'+n]={ w:66, h:86, chi, cliente:n, lento:true, dietro:[7,0,52], ruote:[[13,76],[54,76]], disegna(p){ motorino(p,v); } };
+  if(n!=='hineke') MEZZI['mono_'+n]={ ...MEZZI.hineke, chi, cliente:n };
+}
+// ---------------------------------------------------------------- LA JEEP WRANGLER YJ DI GIOVANNI (dallo studio-jeep.html)
+// nera, parafanghi larghi imbullonati, gomme tassellate, mezze porte, bikini e rollbar; al volante a turno i clienti
+const J={ nero:{hl:'#6a7088',b:'#2c2f3c',s1:'#1e2029',s2:'#14151c',ol:'#050508'}, parafango:{hl:'#5a5e68',b:'#3a3d46',s1:'#2c2e36',ol:'#0c0d10'},
+  porta:{hl:'#6a6e78',b:'#44474f',s1:'#34363d',ol:'#0c0d10'}, gomma:{hl:'#4a4a52',b:'#2a2a30',s1:'#1c1c21',ol:'#060608'}, cerchio:{hl:'#4e5058',b:'#26272d',s1:'#17181c',ol:'#060608'},
+  ferro:{hl:'#9a9ea8',b:'#62666f',s1:'#474a52',ol:'#16171b'}, tela:{hl:'#40424c',b:'#1c1d23',s1:'#121317',ol:'#040405'}, vetro:{hl:'#c8e0ee',b:'#8ab0c8',s1:'#6a90aa',ol:'#14151c'} };
+function jeepSotto(p){
+  const ruote=[[27,59],[105,59]], R=17.5, buco=oo(...ruote.map(([x,y])=>ell(x,y,R+2.6,R+2.6)));
+  p.forma(poly([[42,6],[46,4],[76,4],[79,7],[74,9],[46,10]]), J.tela);
+  p.forma(tratto([[44,32],[44,9]],1.7), J.nero); p.forma(tratto([[44,12],[20,31]],1.7), J.nero);
+  p.forma(ee(poly([[5,31],[46,31],[46,33],[84,30],[124,30],[128,32],[128,56],[5,56]]), (x,y)=>!buco(x,y)), J.nero);
+  p.forma(ee(ell(68,64,12,6),(x,y)=>y<62), J.ferro); p.forma(tratto([[47,61],[88,61]],1.6), J.ferro);
+  p.rett(3,34,3,6,'#e0483e'); p.forma(poly([[127,51],[133,51],[133,58],[127,58]]), J.ferro); p.rett(127,34,2,14,'#3c3c44');
+  for(const [x,y] of ruote){ p.forma(ee(ell(x,y,R+6.6,R+7),(u,v)=>!ell(x,y,R+2.6,R+2.6)(u,v),(u,v)=>v<y+2.5), J.parafango);
+    for(let a=0;a<7;a++){ const t=Math.PI*(1.03+a*.155); p.punto(x+Math.cos(t)*(R+4.8),y+Math.sin(t)*(R+5),'#8a8e98'); } }
+  p.forma(tratto([[100,45],[100,52]],1.3), {b:'#d8303a',ol:'#050508'});
+  for(const [x,y] of ruote){ p.forma(ell(x,y,R,R),J.gomma);
+    for(let a=0;a<20;a++){ const t=a/20*Math.PI*2; p.punto(x+Math.cos(t)*(R-1.2),y+Math.sin(t)*(R-1.2),'#3c3c44'); p.punto(x+Math.cos(t+.08)*(R-2.4),y+Math.sin(t+.08)*(R-2.4),'#3c3c44'); }
+    p.forma(ell(x,y,9.4,9.4),J.cerchio); for(let a=0;a<8;a++){ const t=a/8*Math.PI*2; p.punto(x+Math.cos(t)*6.6,y+Math.sin(t)*6.6,'#060608'); } p.forma(ell(x,y,3,3),J.ferro); }
+}
+function jeepSopra(p){                                     // quello che sta davanti a chi guida
+  p.forma(tratto([[85,30],[76,5]],1.6), J.nero); p.forma(tratto([[81,27],[75,12]],.6), J.vetro); p.forma(tratto([[83,21],[87,23]],1.3), J.nero);
+  p.forma(poly([[53,29],[82,29],[82,50],[55,50],[53,47]]), J.porta); p.rett(76,33,3,2,'#8a8e98'); p.rett(54,29,29,1,J.porta.hl);
+}
+for(const n of ['rambo','valentini','france','pacifico','hineke'])
+  MEZZI['jeep_'+n]={ w:134, h:78, chi:n==='hineke'?'inelke':n, cliente:n, guida:[38,-7,38], ruote:[[27,59],[105,59]], disegna:jeepSotto, davanti:jeepSopra };
+
+// i mezzi di passaggio (pochi): vetri scuri e casco integrale, così i clienti veri si notano
+[['rossa',vernice('#ff9a84','#d8483a','#aa3028','#84221e','#380c0a')],['blu',vernice('#92b4f0','#4a6ec4','#36529c','#283e7a','#101a3a')],['verde',vernice('#b4dc9a','#6aa658','#4e8442','#3a6632','#16280f')]].forEach(([n,v])=>{
+  MEZZI['auto_'+n]={ w:92, h:54, ruote:[[20,45],[73,45]], disegna(p){
+    p.forma(poly([[3,26],[12,23],[20,6],[60,5],[72,22],[88,27],[90,45],[2,45]]), v);
+    p.forma(poly([[18,22],[24,10],[38,10],[38,22]]), {b:VETRO,hl:'#5a7298',s1:'#1e2a3e',ol:v.s2}); p.forma(poly([[42,10],[58,9],[66,22],[42,22]]), {b:VETRO,hl:'#5a7298',s1:'#1e2a3e',ol:v.s2});
+    [[46,19],[48,17],[50,15],[52,13]].forEach(([x,y])=>p.rett(x,y,2,1,'#a8c0e0'));
+    p.rett(40,25,1,18,v.s2); p.rett(43,28,5,2,v.s2); p.rett(85,30,5,4,'#ffe98a'); p.rett(2,29,3,5,'#ffb0a0'); p.rett(1,41,6,3,'#5a606c'); p.rett(85,41,6,3,'#5a606c');
+    p.ruota(20,45,8); p.ruota(73,45,8); } };
+});
+[['nero',vernice('#8a8a98','#4a4a58','#363642','#282832','#0c0c12'),vernice('#ffb080','#f07030','#c05020','#943a14','#401604')],['viola',vernice('#e0a8f0','#a860c8','#8046a0','#62347c','#26102f'),vernice('#ffffff','#e6e8ee','#bcc0cc','#9498a8','#30343e')]].forEach(([n,v,casco])=>{
+  MEZZI['moto_'+n]={ w:66, h:78, lento:true, ruote:[[13,68],[54,68]], disegna(p){
+    const giacca=vernice('#6a7a9a','#46546e','#343f54','#28303f','#0e121a');
+    const q=pittore(66,86); motorino(q,v);                                       // stesso motorino, abbassato di 8
+    p.forma(poly([[20,30],[34,30],[38,46],[18,46]]), giacca); p.forma(tratto([[32,33],[38,40],[44,36]],2.6), giacca);
+    p.forma(poly([[20,44],[36,44],[42,52],[42,62],[35,62],[34,54],[20,52]]), vernice('#7a94c4','#5675b3','#3f5a91','#33497a','#1a2848'));
+    q.g.forEach((r,y)=>r.forEach((c,x)=>{ if(c&&y>=8) p.punto(x,y-8,c); }));
+    p.forma(ell(28,20,10,10.4), casco); p.forma(poly([[27,14],[39,15],[39,23],[28,23]]), {b:VETRO,hl:'#6a86b0',ol:'#10141e'}); } };
+});
+
+// prepara un mezzo nelle due direzioni: il disegno si specchia, le facce e le scritte no
+function preparaMezzo(nome, facce){
+  const m=MEZZI[nome], p=pittore(m.w,m.h); m.disegna(p); const base=p.tela(), f=m.chi?facce[m.chi]:null;
+  return [1,-1].map(dir=>{ const c=document.createElement('canvas'); c.width=m.w; c.height=m.h; const x=c.getContext('2d'); x.imageSmoothingEnabled=false;
+    if(m.dietro) x.drawImage(f, 0,0,48,m.dietro[2], dir>0?m.dietro[0]:m.w-m.dietro[0]-48, m.dietro[1], 48, m.dietro[2]);
+    x.save(); if(dir<0){ x.translate(m.w,0); x.scale(-1,1); } x.drawImage(base,0,0); x.restore();
+    if(m.guida){ const [gx,gy,gh]=m.guida; x.drawImage(f, 0,0,48,gh, dir>0?gx:m.w-gx-48, gy, 48, gh);
+      const q=pittore(m.w,m.h); m.davanti(q); x.save(); if(dir<0){ x.translate(m.w,0); x.scale(-1,1); } x.drawImage(q.tela(),0,0); x.restore(); }
+    if(m.vetro){ const [vx,vy,vw,vh]=m.vetro, sx=dir>0?vx:m.w-vx-vw;
+      x.fillStyle='#10141e'; x.fillRect(sx-1,vy-1,vw+2,vh+2); x.fillStyle='#7a94b4'; x.fillRect(sx,vy,vw,vh); x.fillStyle='#5e7696'; x.fillRect(sx,vy+vh-9,vw,9);
+      x.drawImage(f, 24-(vw>>1),4,vw,vh, sx,vy,vw,vh);
+      x.fillStyle='rgba(255,255,255,.35)'; for(let k=0;k<7;k++) x.fillRect(sx+k,vy+6-k,1,2); }
+    for(const [s,tx,ty,col] of m.testi||(m.testo?[m.testo]:[])){ const t=scritta(s,col); x.drawImage(t, dir>0?tx:m.w-tx-t.width, ty); }
+    return c; });
+}
+
+// ============================================================================
+//  I LUOGHI — 270 x 132, la base tocca il marciapiede d'arrivo
+// ============================================================================
+const LW=270, LH=132;
+function pennello(c){
+  const x=c.getContext('2d'); let seme=7;
+  const o={ x,
+    caso(){ seme=(seme*1103515245+12345)&0x7fffffff; return seme/0x7fffffff; },
+    R(a,b,w,h,col){ x.fillStyle=col; x.fillRect(Math.round(a),Math.round(b),Math.round(w),Math.round(h)); },
+    // poligono e ellisse senza sfumature ai bordi: pixel netti
+    P(pts,col){ x.fillStyle=col; const ys=pts.map(p=>p[1]), y0=Math.max(0,Math.floor(Math.min(...ys))), y1=Math.min(c.height,Math.ceil(Math.max(...ys)));
+      for(let y=y0;y<y1;y++){ const t=[], m=y+.5; for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const [ax,ay]=pts[i],[bx,by]=pts[j]; if((ay>m)!==(by>m)) t.push(ax+(m-ay)*(bx-ax)/(by-ay)); }
+        t.sort((a,b)=>a-b); for(let i=0;i+1<t.length;i+=2){ const s=Math.round(t[i]), e=Math.round(t[i+1]); if(e>s) x.fillRect(s,y,e-s,1); } } },
+    E(cx,cy,rx,ry,col){ x.fillStyle=col; for(let y=Math.floor(cy-ry);y<=cy+ry;y++){ const d=1-((y+.5-cy)/ry)**2; if(d>0){ const w=rx*Math.sqrt(d); x.fillRect(Math.round(cx-w),y,Math.max(1,Math.round(w*2)),1); } } },
+    // cielo a fasce con i bordi retinati, come si faceva a 16 bit
+    cielo(cols,h=LH){ const f=h/cols.length; cols.forEach((col,i)=>{ o.R(0,i*f,LW,f+1,col);
+      if(i) for(let r=0;r<4;r++) for(let a=(r%2)*2;a<LW;a+=r<2?2+(r*2):4) o.R(a,Math.round(i*f)-1-r,1,1,col); }); },
+    nuvola(a,b,s,col,om){ [[0,0,12,5],[10,-3,9,6],[20,0,11,5],[-8,2,8,3]].forEach(([dx,dy,rx,ry])=>{ o.E(a+dx*s,b+dy*s+1,rx*s,ry*s,om); }); [[0,0,12,5],[10,-3,9,6],[20,0,11,5],[-8,2,8,3]].forEach(([dx,dy,rx,ry])=>o.E(a+dx*s,b+dy*s-1,rx*s,ry*s*.8,col)); },
+    chioma(cx,cy,rx,ry,[sc,me,ch]){ o.E(cx,cy,rx,ry,sc); for(let i=0;i<rx*ry/7;i++){ const a=o.caso()*6.28, r=Math.sqrt(o.caso())*.92, u=cx+Math.cos(a)*rx*r, v=cy+Math.sin(a)*ry*r; o.E(u,v,2+o.caso()*2,1.6+o.caso(), (v-cy)/ry+(u-cx)/rx*.5<-.15?ch:me); } },
+    albero(a,base,h,col){ o.P([[a-4,base],[a-3,base-h],[a+3,base-h],[a+4,base]],'#8a7a68'); o.R(a+1,base-h,2,h,'#665848'); for(let i=0;i<h/7;i++) o.R(a-3+o.caso()*4,base-6-i*7,2,3,'#b0a08a'); o.chioma(a,base-h-10,24,17,col); },
+    finestra(a,b,w,h,pers,ante=true){ if(ante){ o.R(a-5,b,5,h,pers); o.R(a+w,b,5,h,pers); for(let i=1;i<h;i+=2){ o.R(a-4,b+i,3,1,'rgba(0,0,0,.25)'); o.R(a+w+1,b+i,3,1,'rgba(0,0,0,.25)'); } } o.R(a,b,w,h,'#2c3a52'); o.R(a+w/2-.5,b,1,h,'#e8e0d0'); o.R(a,b+h*.4,w,1,'#e8e0d0'); o.R(a+1,b+1,2,3,'#7a94b4'); o.R(a-2,b+h,w+4,2,'#e8dcc4'); },
+    casa(a,b,w,col,om,pers,tetto='#b0623e'){ o.R(a,b,w,LH-b,col); o.R(a+w-3,b,3,LH-b,om); o.P([[a-3,b],[a+5,b-9],[a+w-5,b-9],[a+w+3,b]],tetto); for(let i=a;i<a+w;i+=4) o.R(i,b-2,2,2,'#8a4630'); for(let i=a+9;i+12<a+w;i+=25){ o.finestra(i,b+9,9,14,pers); o.finestra(i,b+37,9,14,pers); } },
+    T(s,a,b,col,sc=1,ol=null,centro=true){ const t=scritta(s,col,sc,ol); x.drawImage(t,Math.round(centro?a-t.width/2:a),Math.round(b)); },
+    logo(cx,cy,s,col){ LOGO_F.forEach((r,j)=>[...r].forEach((v,i)=>{ if(v==='W') o.R(cx+(i-4.5)*s,cy+(j-2.5)*s,s,s,col); })); } };
+  return o;
+}
+const VERDI=['#2c5a34','#3f7a40','#6aa650'], PINI=['#1e4a30','#2f6a3a','#5a9444'];
+
+const LUOGHI = {
+  edicola(o){
+    o.cielo(['#f6b890','#fad0a0','#fce4b8','#d8ecec']); o.nuvola(50,26,1,'#fff4e0','#f0c8a8'); o.E(225,52,11,11,'#fff6c8');
+    o.casa(-8,62,74,'#e2b878','#c89a5e','#4a7a52'); o.casa(66,70,52,'#e0a08c','#c48272','#6a4a3a'); o.casa(196,60,84,'#ecd8b0','#d0b88c','#3e6a8a');
+    o.albero(188,LH,58,VERDI);
+    // il chiosco
+    o.R(84,64,92,LH-64,'#1e5a44'); o.R(86,66,88,LH-66,'#2a7a5a'); o.R(170,66,4,LH-66,'#1e5a44');
+    o.P([[78,56],[92,42],[168,42],[182,56]],'#1e5a44'); o.P([[84,54],[95,44],[165,44],[174,54]],'#359a70'); o.R(90,28,80,15,'#163e30'); o.R(91,29,78,13,'#f2c14e'); o.T('EDICOLA',130,32,'#4a2410');
+    for(let i=0;i<13;i++){ o.P([[78+i*8,56],[86+i*8,56],[86+i*8,68],[82+i*8,70],[78+i*8,68]], i%2?'#f6efe0':'#d8483a'); }
+    o.R(108,72,44,24,'#3a2c20'); o.R(109,73,42,22,'#f6d890'); o.R(108,95,44,3,'#8a5a34');
+    const ri=['#e05a4a','#4a86d0','#f2c14e','#7acf6a','#f4f0e6','#c86ab0','#f09040'];
+    [[88,74],[95,74],[88,84],[95,84],[88,94],[95,94],[155,74],[162,74],[155,84],[162,84],[155,94],[162,94]].forEach(([a,b],i)=>{ o.R(a,b,6,8,'#12382a'); o.R(a,b,5,7,ri[i%7]); o.R(a+1,b+1,3,1,'#ffffff'); o.R(a+1,b+4,3,2,ri[(i+3)%7]); });
+    o.R(92,106,76,LH-106,'#6a4a30'); for(let i=0;i<9;i++){ o.R(94+i*8,102,7,9,'#f4f0e6'); o.R(95+i*8,103,5,1,'#2a2a32'); o.R(95+i*8,105,5,3,ri[i%7]); }
+  },
+  mencarini(o){
+    o.cielo(['#9ad4f0','#b8e2f4']); o.R(0,0,212,LH,'#ecd9a4'); for(let i=0;i<60;i++) o.R(o.caso()*208,o.caso()*128,3+o.caso()*9,1+o.caso()*3,o.caso()<.5?'#e2cb90':'#f4e6bc');
+    o.R(212,0,3,LH,'#c4ac74'); o.R(0,33,212,4,'#d0a860'); o.R(0,37,212,1,'#a88444');
+    o.R(6,0,5,LH,'#9a4a3a'); o.R(7,0,1,LH,'#c87060'); o.R(5,50,7,2,'#7a3428');
+    [[52,4],[118,4],[176,4]].forEach(([a,b])=>o.finestra(a,b,13,24,'#1e6a4a'));
+    // la vetrina di legno arancio con la porta ad arco
+    o.R(42,52,122,LH-52,'#8a3e1c'); o.R(44,54,118,LH-54,'#c8682e'); o.R(50,62,106,LH-62,'#6a3010');
+    o.R(42,63,122,12,'#241812'); o.R(42,62,122,1,'#d8843a'); o.R(42,75,122,1,'#d8843a');
+    o.T('MENCA BROSS',103,65,'#f4e6bc');
+    o.R(51,77,104,LH-77,'#e0913e'); o.R(54,80,28,32,'#2c3a44'); o.R(124,80,28,32,'#2c3a44'); o.R(57,116,22,10,'#c87428'); o.R(127,116,22,10,'#c87428');
+    o.E(103,92,14,14,'#8a4a1c'); o.R(89,92,28,LH-92,'#8a4a1c'); o.E(103,92,12,12,'#33444e'); o.R(91,92,24,26,'#33444e'); o.R(91,120,24,12,'#c87428');
+    for(let i=0;i<4;i++) o.R(90+i*8,82+(i%3?-2:4),1,38,'#e0913e'); [92,100,108].forEach(b=>o.R(91,b,24,1,'#e0913e'));
+    // salumi appesi, prezzi, formaggio
+    [[58,81,9],[63,81,12],[69,81,8],[75,81,11]].forEach(([a,b,h])=>{ o.R(a,b,1,2,'#f4f0e6'); o.R(a-1,b+2,4,h,'#a83a34'); o.R(a-1,b+2,1,h,'#d86a5a'); }); o.E(66,108,7,4,'#f2c14e'); o.R(73,102,8,6,'#f4f0e6'); o.R(74,104,6,1,'#4a4a52');
+    [[126,104,'#7acf6a'],[132,102,'#f4f0e6'],[139,103,'#c86ab0'],[145,101,'#f4f0e6']].forEach(([a,b,c])=>o.R(a,b,5,112-b,c));
+    // tenda color prugna con la frangia
+    o.P([[40,40],[168,40],[180,54],[30,54]],'#8a5266'); o.P([[40,40],[168,40],[170,43],[38,43]],'#a86a80'); for(let i=0;i<15;i++) o.R(30+i*10,54,9,6+(i%2),i%2?'#75445a':'#93586e');
+    // lampione, insegna di legno, bandiera, portone, vasi, sedie
+    o.E(29,86,12,9,'#9a6a34'); o.E(29,85,11,8,'#dcb06a'); o.R(21,82,16,1,'#6a4420'); o.R(23,85,12,1,'#6a4420'); o.R(26,88,6,2,'#5a8a4a');
+    o.E(190,84,9,10,'#b88a50'); o.R(181,84,18,LH-84,'#b88a50'); o.E(190,85,7,8,'#8a5024'); o.R(183,85,14,LH-85,'#8a5024'); o.R(189,80,1,52,'#5a3014');
+    o.P([[178,60],[206,48],[206,49],[178,62]],'#3a3a42'); o.R(194,54,5,20,'#2f9a50'); o.R(199,52,5,20,'#f4f4f4'); o.R(204,50,5,20,'#d8382e');
+    [[24,112],[171,113]].forEach(([a,b])=>{ o.chioma(a,b-6,13,12,['#1e3e2a','#2f5a38','#4e8048']); o.P([[a-8,b+4],[a+8,b+4],[a+6,LH],[a-6,LH]],'#c8785a'); o.R(a-9,b+3,18,3,'#e09a78'); });
+    [[60,'#3a8a44'],[142,'#c03a44']].forEach(([a,c])=>{ o.R(a,112,2,20,c); o.R(a+11,122,2,10,c); o.R(a,113,10,2,c); o.R(a,117,10,2,c); o.R(a,121,13,3,c); });
+    o.albero(246,LH,76,VERDI);
+  },
+  scuola(o){
+    o.cielo(['#4a86d0','#6aa4e0','#92c4ee','#bce0f6']); o.nuvola(210,24,.9,'#ffffff','#c8def0');
+    o.R(14,38,232,LH-38,'#e6bc84'); o.R(14,38,232,3,'#b88a58'); o.P([[4,38],[16,27],[244,27],[256,38]],'#8a6a50'); o.R(4,37,252,3,'#5e4634'); for(let i=8;i<254;i+=5) o.R(i,40,2,2,'#c89a68');
+    o.R(14,78,232,4,'#f4d8a8'); o.R(14,82,232,1,'#b88a58'); for(let b=86;b<LH;b+=5) o.R(14,b,232,1,'#d8a870');
+    for(let i=0;i<9;i++){ const a=24+i*25+(i>=0?0:0); if(i!==4){ o.R(a-3,46,18,30,'#f2cf9a'); o.R(a,49,12,24,'#263450'); o.R(a+5.5,49,1,24,'#c8ccd4'); o.R(a,57,12,1,'#c8ccd4'); o.R(a+1,50,3,5,'#6a86b0'); }
+      o.R(a-2,88,16,26,'#f2cf9a'); o.R(a,90,12,24,'#263450'); o.R(a+5.5,90,1,24,'#c8ccd4'); if(i%3===0) for(let k=0;k<4;k++) o.R(a+1+k*3,66+(k%2)*2,2,2,'#ffffff'); }
+    // balcone centrale con le bandiere
+    o.R(119,45,22,32,'#f6dcae'); o.R(123,49,14,28,'#263450'); o.R(112,74,36,3,'#f4d8a8'); for(let k=0;k<9;k++) o.R(113+k*4,66,2,8,'#d8a870'); o.R(111,64,38,2,'#f4d8a8'); o.R(114,77,4,5,'#c89a68'); o.R(142,77,4,5,'#c89a68');
+    o.P([[118,64],[108,44],[109,44],[120,64]],'#5a5a66'); o.R(102,44,3,11,'#2f9a50'); o.R(105,44,3,11,'#f4f4f4'); o.R(108,44,3,11,'#d8382e'); o.P([[142,64],[152,44],[153,44],[144,64]],'#5a5a66'); o.R(150,44,12,10,'#2a4aa8'); o.R(154,47,1,1,'#ffe060'); o.R(157,47,1,1,'#ffe060'); o.R(154,50,1,1,'#ffe060'); o.R(157,50,1,1,'#ffe060');
+    o.R(85,17,90,12,'#f6efe0'); o.R(85,28,90,1,'#b88a58'); o.T('SCUOLA PUCCINI',130,19,'#6a4420');
+    // recinzione
+    o.chioma(60,116,20,10,VERDI); o.chioma(196,117,24,10,VERDI);
+    o.R(0,124,LW,8,'#e8b878'); o.R(0,122,LW,2,'#c8b8a0'); for(let i=0;i<LW;i+=4) o.R(i,104,1,18,'#a8b4b8'); for(let b=104;b<122;b+=4) o.R(0,b,LW,1,'#b8c4c8'); [2,52,102,154,206,258].forEach(a=>{ o.R(a,100,9,32,'#d0c4b0'); o.R(a+7,100,2,32,'#a89a84'); o.R(a-1,98,11,3,'#c87850'); });
+    // platano spoglio
+    const ramo=(a,b,ang,l,s)=>{ const x2=a+Math.cos(ang)*l, y2=b+Math.sin(ang)*l; o.P([[a-s/2,b],[a+s/2,b],[x2+s/3,y2],[x2-s/3,y2]],'#5a4a40'); if(l>6){ ramo(x2,y2,ang-.45,l*.72,Math.max(1.2,s*.65)); ramo(x2,y2,ang+.4,l*.7,Math.max(1.2,s*.65)); } };
+    o.R(233,82,7,50,'#5a4a40'); o.R(234,82,2,50,'#8a7868'); ramo(236,84,-1.75,22,6); ramo(237,90,-1,16,4);
+  },
+  chiesa(o){
+    o.cielo(['#5a9ae0','#86bcec','#b4daf4','#dceef6']); o.nuvola(36,34,1.1,'#ffffff','#c8def0'); o.nuvola(232,22,.8,'#ffffff','#c8def0');
+    // cupola
+    o.E(214,66,30,22,'#a85a44'); o.E(208,62,20,15,'#c87a5e'); o.R(209,38,10,8,'#ecd8b0'); o.P([[206,38],[214,31],[222,38]],'#a85a44'); o.R(184,66,60,8,'#e0c08c');
+    o.R(172,74,98,LH-74,'#e2bc80'); o.R(172,72,98,4,'#c89a60'); [196,226,252].forEach(a=>{ o.E(a,90,7,7,'#3a3040'); o.R(a-7,90,14,2,'#f4dcae'); }); o.R(212,108,14,24,'#5a3a24');
+    // facciata a capanna
+    o.P([[92,62],[137,38],[182,62],[182,LH],[92,LH]],'#f0cc8e'); o.P([[88,63],[137,36],[186,63],[186,67],[137,41],[88,67]],'#d8a868'); o.R(176,64,6,LH-64,'#d8b070');
+    o.E(137,66,8,8,'#d8a868'); o.E(137,66,6,6,'#3e5a8a'); o.R(136,60,1,12,'#f0cc8e'); o.R(131,66,12,1,'#f0cc8e');
+    o.R(122,92,30,40,'#d8a868'); o.E(137,94,11,9,'#6a4026'); o.R(126,94,22,38,'#6a4026'); o.R(136,90,2,42,'#42240f'); o.P([[118,92],[137,80],[156,92]],'#f8e0b0'); [104,166].forEach(a=>{ o.R(a,86,7,22,'#d8a868'); o.R(a+1,88,5,19,'#3a3040'); });
+    // campanile
+    o.R(44,22,38,LH-22,'#e8b47c'); o.R(74,22,8,LH-22,'#c89058'); o.R(44,22,4,LH-22,'#f8d09c'); o.R(78,22,4,LH-22,'#b07c48');
+    o.R(39,17,48,5,'#f8dcae'); o.R(41,22,44,2,'#b88850'); for(let i=0;i<10;i++) o.R(44+i*4,9,2,8,'#e8c490'); o.R(42,7,42,3,'#f8dcae');
+    o.E(63,36,8,9,'#3a2c38'); o.R(55,36,16,14,'#3a2c38'); o.E(63,42,4,5,'#c8922a'); o.R(58,44,10,2,'#e8b850'); o.R(51,50,24,5,'#f8dcae'); o.R(44,56,38,2,'#c89058');
+    o.E(63,69,7,7,'#b07c48'); o.E(63,69,6,6,'#ffffff'); o.R(63,65,1,5,'#2a2a32'); o.R(63,69,4,1,'#2a2a32'); o.R(44,80,38,2,'#c89058'); o.R(60,92,5,14,'#3a3040');
+    // luminarie
+    for(let i=0;i<46;i++){ const a=i*6, y=88+Math.sin(i/45*Math.PI)*6; o.R(a,y,6,1,'#6a5a4a'); for(let k=0;k<2+(i*5)%4;k++) o.R(a+2,y+2+k*3,1,2,(i+k)%3?'#ffe9a0':'#ffffff'); }
+    [20,252].forEach(a=>{ o.R(a,98,2,34,'#2a2a32'); o.R(a-2,90,6,8,'#ffe9a0'); o.P([[a-4,90],[a+1,86],[a+6,90]],'#2a2a32'); });
+  },
+  torre(o){
+    o.cielo(['#78a8d8','#a4c8e4','#d4dcd8','#f0e0c0']); o.nuvola(60,24,1.2,'#fff8ec','#d8d0c8'); o.nuvola(226,36,1,'#fff8ec','#d8d0c8');
+    o.P([[0,100],[0,82],[26,72],[60,84],[92,78],[130,92],[200,86],[240,78],[270,86],[270,100]],'#7a94a0'); o.P([[0,100],[0,92],[50,90],[110,94],[270,92],[270,100]],'#5a7a6a');
+    o.R(0,98,LW,34,'#5a94b4'); for(let i=0;i<70;i++) o.R(o.caso()*LW,100+o.caso()*30,4+o.caso()*12,1,o.caso()<.5?'#86bcd0':'#44789a');
+    // casette sulla riva
+    o.R(8,84,40,15,'#ecdcc0'); o.P([[5,84],[12,77],[44,77],[51,84]],'#a85a44'); [14,24,36].forEach(a=>o.R(a,88,4,5,'#3a4048'));
+    const pietra=(a,b,w,h,l)=>{ o.R(a,b,w,h,'#c8b898'); for(let y=b;y<b+h;y+=5) for(let i=a-(y%2)*4;i<a+w;i+=9){ const u=Math.max(a,i), z=Math.min(a+w,i+8); if(z>u) o.R(u,y,z-u,4,['#d4c6a8','#c0ae8c','#ccbc9c','#b8a684'][Math.floor(o.caso()*4)]); } for(let i=0;i<w;i++){ const t=i/w; if(l&&t>.62&&(i%2||t>.8)) o.R(a+i,b,1,h,'rgba(60,40,40,.28)'); if(l&&t<.12) o.R(a+i,b,1,h,'rgba(255,255,240,.25)'); } };
+    const merli=(a,b,w,n)=>{ const p=w/n; for(let i=0;i<n;i++) o.R(a+i*p,b,p*.6,6,i/n>.6?'#a08e70':'#d4c6a8'); };
+    pietra(162,50,20,70,true); merli(160,44,24,4); o.R(169,62,5,10,'#3a3438');                         // torretta
+    pietra(206,76,52,46,false); merli(206,70,52,7); [214,228,242].forEach(a=>o.R(a,86,5,9,'#3a3438'));    // corpo basso
+    pietra(116,30,46,92,true); pietra(111,18,56,13,true); merli(111,11,56,7); for(let i=0;i<9;i++) o.R(112+i*6,31,3,4,'#8a7a60');
+    o.E(138,46,5,6,'#3a3438'); o.R(133,46,10,11,'#3a3438'); [129,143].forEach(a=>{ o.E(a+2,80,3,3,'#3a3438'); o.R(a,80,5,9,'#3a3438'); }); o.R(116,68,46,3,'#a89878');
+    pietra(84,108,110,14,false); o.P([[0,132],[0,120],[70,112],[116,120],[190,120],[270,114],[270,132]],'#b8a67c'); for(let i=0;i<60;i++) o.R(o.caso()*LW,122+o.caso()*9,3,1,o.caso()<.5?'#a08e64':'#d0c094');
+    [[60,118],[70,116],[200,118],[262,114],[10,120]].forEach(([a,b])=>{ for(let k=-3;k<=3;k++) o.P([[a+k*2,b],[a+k*2+1,b],[a+k*3+1,b-14+Math.abs(k)*2],[a+k*3,b-14+Math.abs(k)*2]],k%2?'#6a8a4a':'#8aa65a'); });
+  },
+  pineta(o){
+    o.cielo(['#7ab8d8','#a8d4dc','#f0dca0','#f8c878']); o.R(0,78,LW,54,'#4a6a38');
+    o.P([[0,84],[0,60],[270,56],[270,84]],'#2c5a3a'); for(let i=0;i<40;i++) o.R(i*7,58+o.caso()*10,2,28,'#57503c');
+    // radura con la staccionata e i daini
+    o.R(0,82,LW,20,'#8aa850'); o.R(0,84,LW,2,'#a8c468'); for(let i=0;i<LW;i+=16) o.R(i,84,2,14,'#f0ece0'); o.R(0,87,LW,2,'#f0ece0'); o.R(0,93,LW,2,'#d8d2c0');
+    [[66,86,1],[208,88,-1]].forEach(([a,b,d])=>{ o.E(a,b,8,4,'#b87a44'); o.E(a+7*d,b-6,2.5,2.5,'#b87a44'); o.P([[a+3*d,b],[a+6*d,b-1],[a+8*d,b-6],[a+5*d,b-7]],'#b87a44'); [-5,-2,3,6].forEach(k=>o.R(a+k,b+2,1,8,'#7a4c28')); [[-4,-1],[0,-2],[3,0],[-1,1]].forEach(([k,h])=>o.R(a+k,b+h,1,1,'#fff0d8')); o.R(a+6*d,b-13,1,5,'#e8d0a0'); o.R(a+9*d,b-13,1,5,'#e8d0a0'); });
+    // la pista di sabbia
+    o.P([[126,84],[144,84],[212,132],[58,132]],'#e6cfa0'); o.P([[133,84],[137,84],[146,132],[124,132]],'#8aa850'); for(let i=0;i<50;i++){ const y=90+o.caso()*40, s=(y-84)/48; o.R(135+(o.caso()-.5)*(20+130*s),y,3+s*8,1,o.caso()<.5?'#c4a878':'#f4e2ba'); }
+    // pini domestici inclinati
+    [[14,-6,9],[46,10,6],[92,-8,5],[178,9,5],[222,-10,7],[256,6,9]].forEach(([a,i,s])=>{ o.P([[a-s/2,132],[a+s/2,132],[a+i*2+s/3,24],[a+i*2-s/3,24]],'#a8906e'); o.P([[a+s/6,132],[a+s/2,132],[a+i*2+s/3,24],[a+i*2+s/9,24]],'#7a644a'); for(let k=0;k<9;k++) o.R(a+i*2*(k/9)-s/3,128-k*11,s/2,2,'#cdb894'); o.P([[a+i-1,78],[a+i+2,78],[a+i-15,34],[a+i-18,34]],'#8a7454'); });
+    [[10,16,36,15],[62,22,38,14],[118,14,34,13],[170,20,38,14],[220,14,40,15],[262,24,26,13]].forEach(([a,b,rx,ry])=>o.chioma(a,b,rx,ry,PINI));
+    for(let i=0;i<14;i++) o.chioma(i<7?i*9-4:204+(i-7)*11,126+o.caso()*5,9,6,['#34562c','#527a38','#86a84e']);
+  },
+  belvedere(o){
+    o.cielo(['#6a5aa8','#a86ab0','#e88098','#f8a878','#fcd088'],92); o.E(96,80,13,13,'#fff2b8'); o.nuvola(40,30,1.2,'#f8b0a0','#b870a0'); o.nuvola(150,22,1.4,'#f8b0a0','#b870a0');
+    o.P([[0,92],[0,74],[30,64],[52,74],[84,68],[120,80],[160,72],[200,82],[270,76],[270,92]],'#6a5a8e'); o.P([[0,92],[0,84],[60,82],[140,87],[270,84],[270,92]],'#4e4a78');
+    o.R(0,90,LW,42,'#8a6aa8'); o.R(0,90,LW,10,'#c88aa0'); for(let i=0;i<90;i++){ const y=91+o.caso()*28; o.R(o.caso()*LW,y,4+o.caso()*14,1,o.caso()<.5?'#e8a8a0':'#6a5490'); } for(let k=0;k<12;k++) o.R(96-9+(k*5)%7-k*.3,92+k*2.2,14-(k%3)*3,1,'#fff0b0');
+    for(let i=0;i<16;i++){ const a=118+i*3; o.R(a,86-(i%4)*2,1,12,i%2?'#5a6a3a':'#7a8a4a'); }
+    // gazebo di legno sull'acqua
+    o.P([[182,50],[224,28],[266,50]],'#3a3444'); o.P([[190,48],[224,30],[232,34],[206,48]],'#5a5268'); o.R(223,16,1,12,'#2a2430'); o.P([[224,16],[233,18],[224,22]],'#2a2430'); o.R(184,50,80,4,'#8a7868');
+    [186,204,222,240,258].forEach(a=>o.R(a,54,3,42,'#75655a')); [[189,'#f4ece4'],[207,'#e4d8d4'],[225,'#f4ece4'],[243,'#e4d8d4']].forEach(([a,c])=>{ o.P([[a,54],[a+7,54],[a+2,72],[a,74]],c); o.P([[a+15,54],[a+8,54],[a+13,72],[a+15,74]],c); });
+    o.R(184,82,80,2,'#a89078'); o.R(184,94,80,4,'#6a5a50'); for(let i=0;i<11;i++){ o.P([[186+i*7,84],[188+i*7,84],[193+i*7,94],[191+i*7,94]],'#8a7664'); } [190,222,256].forEach(a=>o.R(a,98,4,20,'#453c44'));
+    // piazza, lampioni, la statua del Maestro
+    o.R(0,116,LW,16,'#d8bca8'); o.R(0,115,LW,2,'#f4dcc4'); for(let i=0;i<LW;i+=22) o.R(i,118,1,14,'#b89a8c'); o.R(0,124,LW,1,'#b89a8c');
+    [66,150].forEach(a=>{ o.R(a,74,2,44,'#2a2430'); o.R(a-2,66,6,8,'#ffe9a0'); o.P([[a-4,66],[a+1,61],[a+6,66]],'#2a2430'); });
+    o.R(18,108,32,20,'#a8a0a0'); o.R(18,108,32,2,'#d0c8c8'); o.R(26,114,16,7,'#d8d0c0'); o.R(28,116,12,1,'#6a6068'); o.R(28,118,12,1,'#6a6068');
+    const B=['#3e5e62','#5a8286','#86aeb0']; o.R(28,98,4,10,B[0]); o.R(35,98,4,10,B[0]); o.P([[26,72],[42,72],[44,102],[24,102]],B[1]); o.P([[38,72],[42,72],[44,102],[39,102]],B[0]); o.R(26,74,2,26,B[2]); o.R(23,74,4,18,B[1]); o.R(41,74,4,18,B[0]); o.R(33,74,1,28,B[0]);
+    o.E(34,66,4.5,5.5,B[1]); o.R(31,63,2,4,B[2]); o.R(33,68,4,1,B[0]); o.E(34,61,8,1.8,B[0]); o.R(30,55,8,5,B[1]); o.R(30,59,8,1,B[0]);
+    [[10,122],[58,122]].forEach(([a,b])=>{ o.chioma(a,b,9,6,VERDI); [[-4,-2],[2,-3],[5,1],[-1,2]].forEach(([u,v])=>o.R(a+u,b+v,2,2,'#e8508a')); });
+  },
+  pagoda(o){
+    o.cielo(['#141838','#1e2450','#2e3468','#4a4480']); for(let i=0;i<60;i++) o.R(o.caso()*LW,o.caso()*60,1,1,o.caso()<.3?'#ffffff':'#a8b0e0'); o.E(30,24,8,8,'#f8f0c8'); o.E(33,22,7,7,'#1e2450');
+    // campanile dietro
+    o.R(222,20,24,80,'#b88458'); o.R(241,20,5,80,'#8a5e40'); o.R(219,16,30,4,'#e0b888'); o.R(222,9,24,7,'#a87850'); o.E(234,32,5,6,'#ffe0a0'); o.R(229,32,10,8,'#ffe0a0'); o.E(234,52,5,5,'#fff8d8'); o.R(234,49,1,4,'#2a2a32'); o.R(234,52,3,1,'#2a2a32');
+    // il bar
+    o.R(34,46,202,LH-46,'#5a4650'); o.R(34,46,202,3,'#7a6270'); o.R(34,42,202,5,'#2a2230');
+    const vetrina=(a,w)=>{ o.R(a-2,72,w+4,48,'#2a1c1e'); o.R(a,74,w,44,'#f8c868'); o.R(a,74,w,12,'#ffe09a'); [86,100].forEach(b=>o.R(a,b+10,w,2,'#a86a34')); const cb=['#e8502e','#c8303a','#5a9a4a','#f0a030','#8a4a2a','#f4ecd0'];
+      [86,100].forEach((b,r)=>{ for(let i=0;i*6+5<w;i++){ const q=cb[(i*3+r*2)%6]; o.R(a+2+i*6,b+2,3,8,q); o.R(a+3+i*6,b-1,1,3,q); o.R(a+2+i*6,b+4,1,4,'rgba(255,255,255,.5)'); } }); };
+    vetrina(44,62); vetrina(164,62);
+    o.R(116,70,38,62,'#2a1c1e'); o.R(119,73,32,59,'#ffd880'); o.R(134,73,2,59,'#8a5a34'); o.R(119,73,32,2,'#8a5a34'); o.R(131,102,2,7,'#5a3a24'); o.R(137,102,2,7,'#5a3a24');
+    // insegna rotonda con il logo
+    o.E(135,46,23,23,'#2a1c1e'); o.E(135,46,21,21,'#fff8e8'); o.logo(135,37,3,'#16131a'); o.T('PAGODA',135,48,'#16131a');
+    // tettoia del dehors con le lucine, tavolini e ombrelloni chiusi
+    o.P([[20,66],[112,66],[106,72],[14,72]],'#8a3a3e'); o.P([[158,66],[250,66],[256,72],[164,72]],'#8a3a3e'); [[14,98],[162,94]].forEach(([a,w])=>{ for(let i=0;i<w;i+=8) o.R(a+i,72,4,4,'#f4e8d8'); });
+    for(let i=0;i<44;i++){ const a=14+i*5.6, y=60+Math.abs(Math.sin(i/44*Math.PI*4))*6; o.R(a,y,2,2,['#ffe070','#ff8a6a','#8af0b0','#8ac8ff'][i%4]); }
+    [18,250].forEach(a=>o.R(a,66,3,66,'#3a2c30'));
+    [[34,118],[84,120],[186,120],[234,118]].forEach(([a,b])=>{ o.E(a,b,11,3,'#e8dcc8'); o.R(a-1,b+2,2,12,'#8a8078'); o.R(a-5,b-9,4,7,'#ff8a2a'); o.R(a-5,b-9,4,1,'#fff0c0'); o.R(a+2,b-7,3,5,'#ffb84a'); });
+  }
+};
+function preparaLuogo(nome){ const c=document.createElement('canvas'); c.width=LW; c.height=LH; LUOGHI[nome](pennello(c)); return c; }
+
+const FRASI = {"roberta":{"nome":"ROBERTA","motto":"MOIO!","frasi":["MA BUON SALVE!","ARRIVEDORCI!","NO VABBE\u0027!"],"guai":["SONO SCIOCCOBASITA!"]},"noemi":{"nome":"NOEMI","motto":"EE\u0027 GUAGLIO\u0027!","frasi":["CHE FACCIAMO BELLINO?","SFIGATI!"],"guai":["SCORDT S\u0027E\u0027 SCURDAT!","MANNAGGIA!"]},"natasha":{"nome":"NATASHA","motto":"BELLINA!","frasi":[],"guai":["EHI! SONO DELLO STAFF!"]},"monica":{"nome":"MONICA","motto":"TAGLIERE PRONTO!","frasi":[],"guai":["IL TAGLIERE NO!","SON TUTTA UN DOLORE!"]},"corrado":{"nome":"CORRADO","motto":"","frasi":["RAMARRO VERDE","RODODENDRO"],"guai":["EHI, SONO IL BABBO!"]},"barbara":{"nome":"BARBARA","motto":"SORRIDI ALLA VITA","frasi":["LA VITA TI SORRIDE"],"guai":[]},"debora":{"nome":"DEBORA","motto":"IO BOH MA ANCHE VOI!","frasi":["MAH!","MA CHE SI BEVE"],"guai":[]},"nina":{"nome":"NINA","motto":"","frasi":[],"guai":["BAU! BAU!"]},"rambo":{"nome":"RAMBO","motto":"CI PENSO IO!","frasi":[],"guai":[]},"giometti":{"nome":"GIOMETTI","motto":"ALT! CONTROLLO!","frasi":[],"guai":[]},"valentini":{"nome":"VALENTINI","motto":"","frasi":[],"guai":[]},"gianfry":{"nome":"GIANFRY","motto":"","frasi":[],"guai":[]},"france":{"nome":"FRANCE\u0027 IL PITTORE","motto":"","frasi":[],"guai":[]},"pacifico":{"nome":"PACIFICO","motto":"","frasi":[],"guai":[]},"inelke":{"nome":"HINEKE","motto":"A CHE ORA APRE IL BAR?!","frasi":[],"guai":[]}};
+
+// ============================================================================
+//  ATTRAVERSA LA VIA — livello 1
+//  Schermo 270 x 520. La strada ha 9 righe alte 40: la 0 è il marciapiede di
+//  partenza, la 4 lo spartitraffico, la 8 il marciapiede d'arrivo.
+// ============================================================================
+const W=270, H=520, PASSO=40, RIGHE=8, ISOLA=4, LATO=27, CIELO=20;
+const piedi = r => 500-PASSO*r;
+const TAPPE = [                                             // chi, disegno, pose, luogo, scritta, luce della sera
+  {s:'corrado', f:corradoF, pose:['normale','prosit'],  luogo:'edicola',   nome:''},
+  {s:'monica',  f:monicaF,  pose:['normale','contenta'],luogo:'mencarini', nome:''},
+  {s:'debora',  f:deboraF,  pose:['normale','mah'],     luogo:'scuola',    nome:''},
+  {s:'barbara', f:barbaraF, pose:['normale','cuore'],   luogo:'chiesa',    nome:'LA CHIESA'},
+  {s:'natasha', f:natashaF, pose:['normale','ride'],    luogo:'torre',     nome:''},            // la Torre resta senza scritta; altri ce l'hanno gia' sulla facciata
+  {s:'nina',    f:ninaF,    pose:['normale','felice'],  luogo:'pineta',    nome:'LA PINETA',  sera:'rgba(255,150,60,.10)'},
+  {s:'noemi',   f:noemiF,   pose:['normale','bacio'],   luogo:'belvedere', nome:'IL BELVEDERE', sera:'rgba(150,60,130,.20)'},
+  {s:'roberta', f:robertaF, pose:['normale','moio'],    luogo:'pagoda',    nome:'',  sera:'rgba(24,24,84,.40)'}];
+const VITE=3, DURATA_ALT=4;
+const CORSIE=[null,{dir:1,v:46,lenta:true},{dir:1,v:64},{dir:1,v:54},null,{dir:-1,v:50,lenta:true},{dir:-1,v:68},{dir:-1,v:56}];
+const CLIENTI=['rambo','valentini','france','pacifico','hineke'];
+const PASSANTI=['auto_rossa','auto_blu','auto_verde','moto_nero','moto_viola'];
+
+// ---------------------------------------------------------------- disegni pronti
+const unCanvas=(w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; };
+// il passo: si alza una gamba per volta, il resto del disegno non si tocca
+function conPasso(c, lato){
+  const h=c.height, y0=h===48?34:(h-18), d=unCanvas(48,h), x=d.getContext('2d'); x.drawImage(c,0,0);
+  const a=lato?24:0; x.clearRect(a,y0,24,h-y0); x.drawImage(c,a,y0+3,24,h-y0-3,a,y0,24,h-y0-3); return d;
+}
+const STAFF={}, FACCE={}, GIOM={};
+for(const t of TAPPE){ const n=tela(t.f(t.pose[0])), p=tela(t.f(t.pose[1])); STAFF[t.s]={n,p,passi:[conPasso(n,0),conPasso(n,1)]}; }
+FACCE.rambo=tela(ramboF('normale')); FACCE.valentini=tela(valentiniF('sorrisetto')); FACCE.france=tela(franceF('ride')); FACCE.pacifico=tela(pacificoF('ride')); FACCE.inelke=tela(inelkeF('normale'));
+GIOM.n=tela(giomettiF('normale')); GIOM.alt=tela(giomettiF('alt'));
+const DISEGNO={}; for(const n in MEZZI) DISEGNO[n]=preparaMezzo(n,FACCE);
+const sfondi={}; const sfondo=n=>sfondi[n]||(sfondi[n]=preparaLuogo(n));
+
+const STRADA=(()=>{ const c=unCanvas(W,H), o=pennello(c), top=CIELO+LH;
+  o.R(0,top,W,H-top,'#4a4a56');
+  for(let i=0;i<900;i++) o.R(o.caso()*W,top+o.caso()*(H-top),1+o.caso()*2,1,o.caso()<.5?'#555562':'#41414c');
+  const lastre=(y,h)=>{ o.R(0,y,W,h,'#b8b0a4'); for(let b=0;b*10<h;b++) for(let a=-(b%2)*9;a<W;a+=18){ o.R(a,y+b*10,17,9,o.caso()<.4?'#c4bcb0':'#beb6aa'); o.R(a,y+b*10,17,1,'#d4ccc0'); } };
+  lastre(top,piedi(8)+12-top); o.R(0,piedi(8)+12,W,3,'#e4ddd0'); o.R(0,piedi(8)+15,W,3,'#8a8478');
+  lastre(piedi(0)-24,H-piedi(0)+24); o.R(0,piedi(0)-28,W,3,'#e4ddd0'); o.R(0,piedi(0)-25,W,2,'#8a8478');
+  for(const r of [1,2,5,6]) for(let a=6;a<W;a+=34) o.R(a,piedi(r)-29,18,2,'#e8e4dc');
+  const y=piedi(ISOLA)-26; o.R(0,y,W,38,'#8a8478'); o.R(0,y,W,34,'#e4ddd0'); o.R(0,y+3,W,28,'#5e9a4a'); o.R(0,y+3,W,2,'#3f7a3a');
+  for(let i=0;i<170;i++) o.R(o.caso()*W,y+5+o.caso()*23,1,2,o.caso()<.5?'#7ab85c':'#4a843e');
+  for(let i=0;i<26;i++){ const a=o.caso()*W, b=y+6+o.caso()*21; o.R(a,b,2,2,['#f4f0e6','#f2c14e','#e8709a'][i%3]); }
+  return c; })();
+
+// ---------------------------------------------------------------- suoni
+let ac=null, muto=false; try{ muto=localStorage.getItem('pagoda2_muto')==='1'; }catch(e){}
+function sveglia(){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); }catch(e){} }
+function nota(f,d,tipo='square',vol=.05,a=0,verso=0){ if(muto||!ac) return; const t=ac.currentTime+a, o=ac.createOscillator(), g=ac.createGain(); o.type=tipo; o.frequency.setValueAtTime(f,t); if(verso) o.frequency.linearRampToValueAtTime(Math.max(30,f+verso),t+d); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0008,t+d); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+d+.02); }
+const SUONI={ passo:()=>nota(420,.07,'triangle',.07,0,160), muro:()=>nota(140,.08,'square',.04), botta:()=>{ nota(220,.35,'sawtooth',.08,0,-170); nota(90,.2,'square',.07); [880,1100,880].forEach((f,i)=>nota(f,.09,'triangle',.04,.35+i*.11)); },
+  arrivo:()=>[523,659,784,1047].forEach((f,i)=>nota(f,.13,'square',.045,i*.09)), fischio:()=>{ for(let i=0;i<9;i++) nota(i%2?2300:2080,.05,'square',.03,i*.045); }, vita:()=>[784,988,1175,1568].forEach((f,i)=>nota(f,.1,'triangle',.07,i*.07)),
+  clacson:()=>{ nota(392,.16,'square',.025); nota(494,.16,'square',.025); }, bau:()=>{ nota(300,.1,'sawtooth',.07,0,-140); nota(320,.12,'sawtooth',.07,.17,-160); }, fine:()=>[392,330,262,196].forEach((f,i)=>nota(f,.24,'square',.045,i*.2)),
+  festa:()=>[523,523,659,784,659,784,1047].forEach((f,i)=>nota(f,.18,'square',.045,i*.14)) };
+
+// ---------------------------------------------------------------- stato
+const G={ stato:'titolo', t:0, ora:0, tappa:0, vite:VITE, punti:0, colpito:false, corsie:[], p:null, alt:0, prossimoAlt:9, riavvio:1, bolla:null, scritte:[], gocce:[], vecchio:null, cambio:0, record:0, nuovoRecord:false };
+try{ G.record=+localStorage.getItem('pagoda2_record')||0; }catch(e){}
+const a_caso=l=>l[Math.floor(Math.random()*l.length)];
+const frasi=(s,come)=>{ const f=FRASI[s]||{}; if(come==='guai') return (f.guai&&f.guai.length)?f.guai:['AHI!']; const l=[...(f.motto?[f.motto]:[]),...(f.frasi||[])]; return l.length?l:(s==='nina'?['BAU! BAU!']:['CE L\'HO FATTA!']); };
+
+function nuovoPersonaggio(){ G.p={ x:W/2, r:0, dx:W/2, dr:0, h:0, lato:0, t:0, max:0 }; G.t=0; }
+function velocita(c){ return c.v*(1+G.tappa*.055); }
+function scegliMezzo(c){
+  // quasi sempre un cliente: mai due volte lo stesso nella corsia, al massimo tre fra strada e mezzi in arrivo
+  const chi=n=>MEZZI[n].cliente||n, tutti=G.corsie.flatMap(k=>k?k.mezzi.map(m=>m.nome):[]), quanti=k=>tutti.filter(n=>chi(n)===k).length;
+  const liberi=CLIENTI.filter(k=>quanti(k)<3&&!c.mezzi.some(m=>chi(m.nome)===k));
+  if(liberi.length&&Math.random()<.92){ const meno=Math.min(...liberi.map(quanti)), k=a_caso(liberi.filter(q=>quanti(q)===meno));
+    const suoi=Object.keys(MEZZI).filter(n=>chi(n)===k&&!tutti.includes(n)&&(!c.lenta||MEZZI[n].lento||n.startsWith('auto')));
+    if(suoi.includes(k)&&Math.random()<.55) return k; if(suoi.length) return a_caso(suoi); }
+  const pa=PASSANTI.filter(n=>!c.mezzi.some(m=>m.nome===n)); return a_caso(pa);
+}
+function spazio(){ return 102-G.tappa*3+Math.random()*80; }
+function riempi(c){                                          // aggiunge mezzi in coda, fuori dallo schermo
+  for(let i=0;i<8;i++){ const coda=c.mezzi.length?Math.min(...c.mezzi.map(m=>m.s)):W+40; if(coda-c.attesa<-130) return;
+    const nome=scegliMezzo(c), w=MEZZI[nome].w; c.mezzi.push({nome,w,s:coda-c.attesa-w}); c.attesa=spazio(); } }
+function nuovoTraffico(){ G.corsie=CORSIE.map(c=>c?{...c,mezzi:[],attesa:40+Math.random()*70}:null); G.corsie.forEach(c=>{ if(c) riempi(c); }); G.alt=0; G.riavvio=1; G.prossimoAlt=6+Math.random()*5; G.gocce=[]; }
+const mx=(c,m)=>c.dir>0?m.s:W-m.s-m.w;                        // "s" è la strada fatta, uguale nei due sensi
+
+function inizia(){ Object.assign(G,{tappa:0,vite:VITE,punti:0,colpito:false,vecchio:null,cambio:0,scritte:[],bolla:null,nuovoRecord:false}); nuovoTraffico(); nuovoPersonaggio(); G.stato='gioco'; G.avviso=2.2; SUONI.arrivo(); }
+function dici(testo,x,y,d=1.6){ G.bolla={testo,x,y,d}; }
+function salva(){ if(G.punti>G.record){ G.record=G.punti; G.nuovoRecord=true; try{ localStorage.setItem('pagoda2_record',G.record); }catch(e){} } }
+function guadagna(n,x,y){ G.punti+=n; G.scritte.push({s:'+'+n,x,y,t:1}); }
+
+// chi tocca chi: conta solo la riga, e un po' di margine a favore di chi attraversa
+function urto(r,x,largo=8){ const c=G.corsie[r]; if(!c) return null; return c.mezzi.find(m=>{ const a=mx(c,m), k=m.w<70?9:5; return x+largo>a+k&&x-largo<a+m.w-k; })||null; }
+const fermi=()=>G.alt>0;
+
+function muovi(dx,dr){
+  const p=G.p; if(G.stato!=='gioco'||!p) return;
+  if(p.h>0){ p.coda=[dx,dr]; return; }
+  const r=p.r+dr, x=Math.max(16,Math.min(r===ISOLA?W-48:W-16,p.x+dx*LATO)); if(r<0) return;
+  if(dr===0&&x===p.x) return;
+  if(fermi()&&urto(r,x)){ SUONI.muro(); return; }             // i mezzi fermi non fanno male, ma non si attraversano
+  p.ox=p.x; p.or=p.r; p.dx=x; p.dr=r; p.h=1; p.lato^=1; SUONI.passo();
+}
+function investito(m,c){
+  const p=G.p, s=TAPPE[G.tappa].s; G.stato='botta'; G.t=0; G.colpito=true; G.vite--; p.dir=c.dir; p.rb=p.h>.5?p.or:p.dr; p.h=0;
+  SUONI.botta(); if(s==='nina') SUONI.bau(); dici(a_caso(frasi(s,'guai')),p.x,piedi(p.rb)-92,1.8);
+}
+function arrivato(){
+  const t=TAPPE[G.tappa], p=G.p; G.stato='arrivo'; G.t=0; const tempo=Math.max(0,Math.round(30-p.t))*5;
+  guadagna(200+tempo,p.x,piedi(8)+36); if(!G.colpito) G.scritte.push({s:'PULITO! +100',x:W/2,y:250,t:1.6}), G.punti+=100;
+  SUONI.arrivo(); if(t.s==='nina') SUONI.bau(); dici(t.s==='roberta'?'MA BUON SALVE!':a_caso(frasi(t.s,'bene')),p.x,piedi(8)-84,1.9);
+}
+function prossimo(){
+  G.vecchio=TAPPE[G.tappa].luogo; G.tappa++; G.colpito=false; G.bolla=null;
+  if(G.tappa>=TAPPE.length){ G.tappa=TAPPE.length-1; G.stato='finale'; G.t=0; G.vecchio=null; G.punti+=G.vite*150; salva(); SUONI.festa(); return; }
+  if(G.tappa===4){ G.vite++; G.scritte.push({s:'VITA IN REGALO!',x:W/2,y:300,t:2}); SUONI.vita(); }
+  G.cambio=.7; G.avviso=2.2; G.stato='gioco'; nuovoPersonaggio();
+}
+
+// ---------------------------------------------------------------- un passo di gioco
+function aggiorna(dt){
+  G.ora+=dt; G.t+=dt;
+  if(G.cambio>0) G.cambio=Math.max(0,G.cambio-dt); if(G.avviso>0) G.avviso-=dt;
+  if(G.bolla&&(G.bolla.d-=dt)<=0) G.bolla=null;
+  G.scritte=G.scritte.filter(s=>(s.t-=dt)>0); G.gocce=G.gocce.filter(g=>(g.t-=dt)>0);
+  if(G.stato==='finale'||G.stato==='fine') return;
+  // Giometti e il traffico
+  if(G.stato!=='titolo'){ if(G.alt>0){ G.alt-=dt; if(G.alt<=0){ G.alt=0; G.riavvio=0; G.prossimoAlt=13+Math.random()*6; } }
+    else if(G.stato==='gioco'&&(G.prossimoAlt-=dt)<=0){ G.alt=DURATA_ALT; SUONI.fischio(); } }
+  G.riavvio=Math.min(1,G.riavvio+dt*1.6);
+  if(!fermi()) for(const c of G.corsie) if(c){ const v=velocita(c)*G.riavvio; c.mezzi.forEach(m=>{ m.s+=v*dt;
+      if(MEZZI[m.nome].gocce&&Math.random()<dt*5) G.gocce.push({x:mx(c,m)+(c.dir>0?6:m.w-8),y:piedi(G.corsie.indexOf(c))+4+Math.random()*5,c:a_caso(['#f4f0e6','#f2c14e','#e05a4a','#7acf6a']),t:7});
+      if(!m.detto&&m.s>30&&m.s<60&&Math.random()<dt*.25&&!G.bolla&&G.stato==='gioco'){ m.detto=true; const f=FRASI[MEZZI[m.nome].chi]; if(f&&f.motto) G.bolla={testo:f.motto,d:1.5,segue:[c,m]}; else SUONI.clacson(); } });
+    c.mezzi=c.mezzi.filter(m=>m.s<W+20); riempi(c); }
+  const p=G.p;
+  if(G.stato==='gioco'){
+    p.t+=dt;
+    if(p.h>0){ p.h=Math.max(0,p.h-dt/.14); const k=1-p.h; p.x=p.ox+(p.dx-p.ox)*k; p.r=p.or+(p.dr-p.or)*k;
+      if(p.h===0){ p.x=p.dx; p.r=p.dr; if(p.r>p.max){ p.max=p.r; G.punti+=10; } if(p.r===RIGHE){ arrivato(); return; } if(p.coda){ const c=p.coda; p.coda=null; muovi(...c); } } }
+    const riga=p.h>.5?p.or:p.dr, m=!fermi()&&urto(riga,p.x); if(m) investito(m,G.corsie[riga]);
+  } else if(G.stato==='botta'&&G.t>2){ if(G.vite<=0){ G.stato='fine'; G.t=0; G.bolla=null; salva(); SUONI.fine(); } else { G.stato='gioco'; nuovoPersonaggio(); } }
+  else if(G.stato==='arrivo'&&G.t>2.1) prossimo();
+}
+
+// ---------------------------------------------------------------- disegno
+const tl=document.getElementById('gioco'), cx=tl.getContext('2d'); let SC=2;
+function misura(){ const d=window.devicePixelRatio||1, cs=getComputedStyle(document.body), alto=innerHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom), s=Math.min(innerWidth/W,alto/H); SC=Math.max(1,Math.ceil(s*d)); tl.width=W*SC; tl.height=H*SC; tl.style.width=Math.floor(W*s)+'px'; tl.style.height=Math.floor(H*s)+'px'; }
+addEventListener('resize',misura); misura();
+const metti=(c,x,y)=>cx.drawImage(c,Math.round(x),Math.round(y));
+function testo(s,x,y,col='#ffffff',sc=1,ol='#16131a'){ const t=scritta(s,col,sc,ol); metti(t,x-t.width/2,y); }
+function ombra(x,y,r){ cx.fillStyle='rgba(10,8,20,.32)'; cx.fillRect(Math.round(x-r),Math.round(y-2),r*2,3); cx.fillRect(Math.round(x-r+3),Math.round(y-3),r*2-6,5); }
+function fumetto(s,x,y){ const w=s.length*6+9, a=Math.round(Math.max(2,Math.min(W-w-2,x-w/2))), b=Math.round(Math.max(24,y)), q=Math.max(a+6,Math.min(a+w-10,Math.round(x)));
+  cx.fillStyle='#16131a'; cx.fillRect(a+1,b-1,w-2,17); cx.fillRect(a,b,w,15); cx.fillRect(q-1,b+15,6,3); cx.fillRect(q,b+18,3,2);
+  cx.fillStyle='#ffffff'; cx.fillRect(a+1,b,w-2,15); cx.fillRect(q,b+14,4,3); cx.fillRect(q+1,b+17,1,1); metti(scritta(s,'#16131a'),a+5,b+4); }
+// i piedi dei disegni stanno 2 pixel sopra il bordo in basso
+function inPiedi(c,x,y){ metti(c,x-24,y-c.height+2); }
+
+function disegnaLuogo(){
+  const n=TAPPE[G.tappa].luogo;
+  cx.save(); cx.beginPath(); cx.rect(0,CIELO,W,LH); cx.clip();
+  if(G.cambio>0&&G.vecchio){ const k=Math.round(W*(1-G.cambio/.7)); metti(sfondo(G.vecchio),-k,CIELO); metti(sfondo(n),W-k,CIELO); } else metti(sfondo(n),0,CIELO);
+  cx.restore();
+}
+function disegnaTraffico(lista){
+  G.corsie.forEach((c,r)=>{ if(!c) return; for(const m of c.mezzi){ const x=mx(c,m); if(x>W||x+m.w<0) continue;
+    lista.push([piedi(r)+(MEZZI[m.nome].dietro?.1:0),()=>{ const d=MEZZI[m.nome], y=piedi(r)+5-m_h(d); ombra(x+m.w/2,piedi(r)+4,(m.w>>1)-2); metti(DISEGNO[m.nome][c.dir>0?0:1],x,y+((!fermi()&&Math.floor(G.ora*9+m.w)%4===0)?-1:0));
+      if(d.ruote) for(const [rx,ry] of d.ruote){ const a=m.s*.16, q=x+(c.dir>0?rx:m.w-rx), z=y+ry; cx.fillStyle='#3a404c'; cx.fillRect(Math.round(q+Math.cos(a)*2),Math.round(z+Math.sin(a)*2),1,1); cx.fillRect(Math.round(q-Math.cos(a)*2),Math.round(z-Math.sin(a)*2),1,1); } }]); } });
+}
+const m_h=d=>d.h;
+function disegnaPersonaggio(lista){
+  const p=G.p, s=STAFF[TAPPE[G.tappa].s]; if(!p||G.stato==='titolo') return;
+  if(G.stato==='botta'){ const k=Math.min(1,G.t/.75), y=piedi(p.rb), su=Math.sin(k*Math.PI)*90, x=Math.max(30,Math.min(W-30,p.x+p.dir*34*k));
+    lista.push([k<1?9999:y+.5,()=>{ ombra(x,y,12); cx.save(); const h=s.n.height; cx.translate(Math.round(x),Math.round(y-h/2-su+(k>=1?h/2-16:0))); cx.rotate(p.dir*(k<1?k*Math.PI*2.5:Math.PI/2)); cx.drawImage(s.n,-24,-h/2); cx.restore();
+      if(k>=1) for(let i=0;i<5;i++){ const a=G.ora*4+i*1.256, u=Math.round(x+p.dir*h*.3+Math.cos(a)*18), v=Math.round(y-40+Math.sin(a)*5); cx.fillStyle='#4a3208'; cx.fillRect(u-3,v-1,7,3); cx.fillRect(u-1,v-3,3,7); cx.fillStyle='#ffe060'; cx.fillRect(u-2,v,5,1); cx.fillRect(u,v-2,1,5); } }]); return; }
+  const salto=p.h>0?Math.sin((1-p.h)*Math.PI)*9:0, y=500-PASSO*p.r;
+  let c=p.h>0?s.passi[p.lato]:s.n, giu=0; if(G.stato==='arrivo'){ c=s.p; giu=Math.abs(Math.sin(G.t*7))*7; }
+  lista.push([y+.5,()=>{ ombra(p.x,y,12); inPiedi(c,p.x,y-salto-giu); }]);
+}
+function cuore(x,y){ cx.fillStyle='#4a0a14'; cx.fillRect(x,y+1,11,5); cx.fillRect(x+1,y,4,8); cx.fillRect(x+6,y,4,8); cx.fillRect(x+2,y+7,7,2); cx.fillRect(x+4,y+9,3,1); cx.fillStyle='#ff4a68'; cx.fillRect(x+1,y+1,9,4); cx.fillRect(x+2,y+5,7,2); cx.fillRect(x+4,y+7,3,1); cx.fillStyle='#ffc0cc'; cx.fillRect(x+2,y+2,2,1); }
+function barra(){
+  cx.fillStyle='#1c1826'; cx.fillRect(0,0,W,CIELO); cx.fillStyle='#e8a040'; cx.fillRect(0,CIELO-1,W,1);
+  for(let i=0;i<Math.min(5,Math.max(0,G.vite));i++) cuore(4+i*13,5);
+  for(let i=0;i<8;i++){ cx.fillStyle=i<G.tappa||G.stato==='finale'||(i===G.tappa&&G.stato==='arrivo')?'#7ae07a':i===G.tappa?'#ffe060':'#4a4458'; cx.fillRect(84+i*9,7,6,6); }
+  const t=scritta(G.punti,'#ffffff'); metti(t,W-24-t.width,7); altoparlante();
+}
+function altoparlante(){ const x=W-17, y=5; cx.fillStyle=muto?'#6a6478':'#ffe060'; cx.fillRect(x,y+3,3,4); cx.fillRect(x+3,y+2,1,6); cx.fillRect(x+4,y+1,1,8); cx.fillRect(x+5,y,1,10); if(muto){ for(let i=0;i<5;i++){ cx.fillRect(x+7+i,y+2+i,1,1); cx.fillRect(x+11-i,y+2+i,1,1); } } else { cx.fillRect(x+8,y+3,1,4); cx.fillRect(x+10,y+1,1,8); } }
+function targa(s,y){ const w=s.length*6+13, a=Math.round((W-w)/2); cx.fillStyle='#16131a'; cx.fillRect(a-1,y-1,w+2,17); cx.fillStyle='#ffffff'; cx.fillRect(a,y,w,15); cx.fillStyle='#2456a8'; cx.fillRect(a+1,y+1,w-2,13); metti(scritta(s,'#ffffff'),a+7,y+4); }
+
+function disegna(){
+  cx.setTransform(SC,0,0,SC,0,0); cx.imageSmoothingEnabled=false;
+  if(G.stato==='titolo') return titolo();
+  metti(STRADA,0,0); disegnaLuogo();
+  if(G.stato==='finale') return finale();
+  for(const g of G.gocce){ cx.fillStyle=g.c; cx.fillRect(Math.round(g.x),Math.round(g.y),3,2); }
+  const lista=[]; disegnaTraffico(lista); disegnaPersonaggio(lista);
+  lista.push([piedi(ISOLA)+.4,()=>{ ombra(W-26,piedi(ISOLA),12); inPiedi(fermi()?GIOM.alt:GIOM.n,W-26,piedi(ISOLA)-(fermi()&&G.alt>DURATA_ALT-.3?3:0)); }]);
+  lista.sort((a,b)=>a[0]-b[0]).forEach(l=>l[1]());
+  const sera=TAPPE[G.tappa].sera; if(sera){ cx.fillStyle=sera; cx.fillRect(0,CIELO+LH,W,H-CIELO-LH); }
+  if(TAPPE[G.tappa].nome&&G.cambio===0&&G.avviso>0) targa(TAPPE[G.tappa].nome,CIELO+5);
+  if(fermi()){ fumetto('ALT! CONTROLLO!',W-40,piedi(ISOLA)-94); if(G.alt>1.2||Math.floor(G.ora*8)%2){ const w=Math.round(60*G.alt/DURATA_ALT); cx.fillStyle='#16131a'; cx.fillRect(W-66,piedi(ISOLA)+3,62,5); cx.fillStyle=G.alt>1.2?'#7ae07a':'#ff5a4a'; cx.fillRect(W-65,piedi(ISOLA)+4,w,3); } }
+  if(G.bolla){ const b=G.bolla; if(b.segue){ const [c,m]=b.segue; fumetto(b.testo,mx(c,m)+m.w/2,piedi(G.corsie.indexOf(c))-MEZZI[m.nome].h-14); } else fumetto(b.testo,b.x,b.y); }
+  for(const s of G.scritte) testo(s.s,Math.max(40,Math.min(W-40,s.x)),s.y-(1.6-s.t)*18,'#ffe060');
+  if(G.avviso>0&&G.stato==='gioco'){ testo(FRASI[TAPPE[G.tappa].s].nome,W/2,piedi(ISOLA)-24,'#ffffff',2); if(G.tappa===0){ testo('TOCCA = AVANTI',W/2,piedi(ISOLA)-4,'#ffe060'); testo('SCORRI IL DITO = LATI E INDIETRO',W/2,piedi(ISOLA)+7,'#ffe060'); } }
+  barra();
+  if(G.stato==='fine'){ cx.fillStyle='rgba(16,12,28,.78)'; cx.fillRect(0,CIELO,W,H-CIELO); testo('THE END',W/2,150,'#ff6a5a',4); testo('ARRIVATI: '+G.tappa+' SU 8',W/2,200); testo('PUNTI '+G.punti,W/2,218,'#ffe060',2); testo(G.nuovoRecord?'NUOVO RECORD!':'RECORD '+G.record,W/2,246,'#9ad0ff');
+    inPiedi(GIOM.n,W/2,360); testo('GIOMETTI: CIRCOLARE, CIRCOLARE!',W/2,372); if(G.t>1&&Math.floor(G.ora*2)%2) testo('TOCCA PER RIPROVARE',W/2,410,'#ffe060'); }
+}
+function titolo(){
+  metti(STRADA,0,0); metti(sfondo('pagoda'),0,CIELO);
+  const lista=[]; disegnaTraffico(lista); lista.sort((a,b)=>a[0]-b[0]).forEach(l=>l[1]());
+  cx.fillStyle='rgba(20,18,52,.62)'; cx.fillRect(0,CIELO+LH,W,H);
+  testo('ATTRAVERSA',W/2,166,'#ffe060',4); testo('LA VIA',W/2,200,'#ff8a3a',4);
+  TAPPE.forEach((t,i)=>{ const x=36+(i%4)*66, y=330+(i>3?92:0), s=STAFF[t.s], su=Math.floor(G.ora*1.5)%8===i; ombra(x,y,12); inPiedi(su?s.p:s.n,x,y-(su?3:0)); });
+  if(Math.floor(G.ora*2)%3) testo('TOCCA PER INIZIARE',W/2,448,'#ffffff',2); testo('RECORD '+G.record,W/2,478,'#9ad0ff');
+  cx.fillStyle='#1c1826'; cx.fillRect(0,0,W,CIELO); metti(scritta('PAGODA - TORRE DEL LAGO','#f4e6bc'),6,7); altoparlante();
+}
+function finale(){
+  cx.fillStyle='rgba(24,24,84,.40)'; cx.fillRect(0,CIELO+LH,W,H);
+  const fila=(l,y)=>l.forEach(([c,d],i)=>{ const x=W/2+(i-(l.length-1)/2)*52, su=Math.abs(Math.sin(G.ora*5+i*1.3))*5; ombra(x,y,12); inPiedi(Math.floor(G.ora*2+i)%2?c:d,x,y-su); });
+  fila(TAPPE.slice(0,4).map(t=>[STAFF[t.s].n,STAFF[t.s].p]),240); fila(TAPPE.slice(4).map(t=>[STAFF[t.s].n,STAFF[t.s].p]),325);
+  for(let i=0;i<46;i++){ const y=(i*37+G.ora*(30+i%5*9))%(H-CIELO)+CIELO, x=(i*61+Math.sin(G.ora*2+i)*8+W)%W; cx.fillStyle=['#ff6a8a','#ffe060','#7ae07a','#7ac8ff','#ffffff'][i%5]; cx.fillRect(Math.round(x),Math.round(y),2,3); }
+  testo('TUTTI AL PAGODA!',W/2,352,'#ffe060',2); testo("ANCHE ROBERTA, E' ARRIVATA!",W/2,376); testo('VITE RIMASTE: +'+G.vite*150,W/2,394,'#7ae07a'); testo('PUNTI '+G.punti,W/2,412,'#ffffff',2); testo(G.nuovoRecord?'NUOVO RECORD!':'RECORD '+G.record,W/2,438,'#9ad0ff');
+  if(G.t>1.5&&Math.floor(G.ora*2)%2) testo('TOCCA PER RIGIOCARE',W/2,466,'#ffe060'); barra();
+}
+
+// ---------------------------------------------------------------- comandi
+function conferma(){ if(G.stato==='titolo'||((G.stato==='fine'&&G.t>1)||(G.stato==='finale'&&G.t>1.5))){ inizia(); return true; } return false; }
+function cambiaMuto(){ muto=!muto; try{ localStorage.setItem('pagoda2_muto',muto?'1':'0'); }catch(e){} }
+let dito=null;
+addEventListener('pointerdown',e=>{ sveglia(); const r=tl.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
+  if(x>W-26&&y<26){ cambiaMuto(); return; } if(conferma()) return; dito={id:e.pointerId,x:e.clientX,y:e.clientY}; e.preventDefault(); },{passive:false});
+addEventListener('pointermove',e=>{ if(!dito||e.pointerId!==dito.id) return; const dx=e.clientX-dito.x, dy=e.clientY-dito.y; if(Math.hypot(dx,dy)<24) return;
+  if(Math.abs(dx)>Math.abs(dy)) muovi(Math.sign(dx),0); else muovi(0,dy<0?1:-1); dito=null; });
+addEventListener('pointerup',e=>{ if(dito&&e.pointerId===dito.id){ dito=null; muovi(0,1); } });
+addEventListener('pointercancel',()=>{ dito=null; });
+addEventListener('contextmenu',e=>e.preventDefault());
+// telefono: in tasca o con un'altra app aperta il gioco si ferma e i suoni tacciono
+document.addEventListener('visibilitychange',()=>{ if(!ac) return; if(document.hidden) ac.suspend(); else ac.resume(); prima=performance.now(); });
+addEventListener('keydown',e=>{ const m={ArrowUp:[0,1],w:[0,1],ArrowDown:[0,-1],s:[0,-1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]}[e.key];
+  if(m||e.key===' '||e.key==='Enter') e.preventDefault(); if(e.repeat) return; sveglia(); if(e.key==='m'||e.key==='M'){ cambiaMuto(); return; }
+  if((m||e.key===' '||e.key==='Enter')&&conferma()) return; if(m) muovi(...m); else if(e.key===' ') muovi(0,1); });
+
+// ---------------------------------------------------------------- via
+nuovoTraffico();
+let prima=0, manuale=false;                                   // "manuale" serve solo per le prove automatiche
+function giro(ms){ const dt=Math.min(.05,(ms-prima)/1000||0); prima=ms; if(!manuale){ aggiorna(dt); disegna(); } requestAnimationFrame(giro); }
+requestAnimationFrame(giro);
+</script>
+</body>
+</html>
